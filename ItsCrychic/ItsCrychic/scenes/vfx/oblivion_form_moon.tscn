@@ -1,6 +1,85 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=9 format=3]
 
-[ext_resource type="Script" uid="uid://ku23m5rpjdo5" path="res://Scripts/Nodes/VFX/OblivionFormMoonVfx.cs" id="1_moon"]
+[ext_resource type="Script" uid="uid://ku23m5rpjdo5" path="res://Scripts/Nodes/VFX/OblivionFormMoonVfx.cs" id="1_script"]
+[ext_resource type="Shader" uid="uid://bf6igrkh24b3n" path="res://ItsCrychic/shaders/oblivion_form_moon.gdshader" id="2_moon"]
+[ext_resource type="Shader" uid="uid://bbvmwqi4yeudt" path="res://ItsCrychic/shaders/oblivion_form_moon_card.gdshader" id="3_card"]
+[ext_resource type="Shader" uid="uid://xkbgv68lhe1b" path="res://ItsCrychic/shaders/oblivion_form_floor_glow.gdshader" id="4_floor"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_moon"]
+resource_local_to_scene = true
+shader = ExtResource("2_moon")
+shader_parameter/quad_size = Vector2(150, 150)
+shader_parameter/radius_px = 35.0
+shader_parameter/plate_color = Color(0.0745098, 0.0196078, 0.0666667, 1)
+shader_parameter/face_color = Color(0.701961, 0.949020, 0.992157, 1)
+shader_parameter/maria_color = Color(0.360784, 0.549020, 0.658824, 1)
+shader_parameter/crimson_color = Color(0.690196, 0.0941176, 0.611765, 1)
+shader_parameter/trigger_color = Color(0.909804, 0.529412, 0.870588, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_card"]
+resource_local_to_scene = true
+shader = ExtResource("3_card")
+shader_parameter/quad_size = Vector2(52, 64)
+shader_parameter/card_size = Vector2(24, 34)
+shader_parameter/chamfer = 5.6
+shader_parameter/tint = Color(0.466667, 0.6, 0.8, 1)
+shader_parameter/edge_color = Color(0.701961, 0.949020, 0.992157, 1)
+shader_parameter/accent_color = Color(0.690196, 0.0941176, 0.611765, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_floor"]
+resource_local_to_scene = true
+shader = ExtResource("4_floor")
+shader_parameter/glow_color = Color(0.701961, 0.949020, 0.992157, 1)
+shader_parameter/gain = 0.55
 
 [node name="OblivionFormMoonVfx" type="Node2D"]
-script = ExtResource("1_moon")
+script = ExtResource("1_script")
+
+[node name="FloorGlow" type="ColorRect" parent="."]
+z_index = -3
+offset_left = -63.0
+offset_top = -22.0
+offset_right = 63.0
+offset_bottom = 22.0
+mouse_filter = 2
+material = SubResource("ShaderMaterial_floor")
+
+[node name="Moon" type="ColorRect" parent="."]
+offset_left = -75.0
+offset_top = -75.0
+offset_right = 75.0
+offset_bottom = 75.0
+mouse_filter = 2
+material = SubResource("ShaderMaterial_moon")
+
+[node name="Card0" type="ColorRect" parent="."]
+offset_left = -112.0
+offset_top = -32.0
+offset_right = -60.0
+offset_bottom = 32.0
+mouse_filter = 2
+material = SubResource("ShaderMaterial_card")
+
+[node name="Card1" type="ColorRect" parent="."]
+offset_left = -26.0
+offset_top = 36.0
+offset_right = 26.0
+offset_bottom = 100.0
+mouse_filter = 2
+material = SubResource("ShaderMaterial_card")
+
+[node name="Card2" type="ColorRect" parent="."]
+offset_left = 60.0
+offset_top = -32.0
+offset_right = 112.0
+offset_bottom = 32.0
+mouse_filter = 2
+material = SubResource("ShaderMaterial_card")
+
+[node name="Swallow" type="ColorRect" parent="."]
+offset_left = -26.0
+offset_top = -32.0
+offset_right = 26.0
+offset_bottom = 32.0
+mouse_filter = 2
+material = SubResource("ShaderMaterial_card")

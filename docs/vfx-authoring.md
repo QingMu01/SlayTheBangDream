@@ -284,3 +284,16 @@ TriggerAnim("Attack")`（普通模式等于角色 `AttackAnimDelay`，本项目 
 椭圆光斑时用 `DrawSetTransform(offset, rot, Vector2(1, 0.26))` 很方便，但它一直有效到本次 `_Draw`
 结束或下一次 `DrawSetTransform`；漏写复位后，后面每一层都被按 0.26 压扁，且画面上看起来只是「位置不对」。
 
+**十七、shader 里不能重定义 `TAU` / `PI` / `E`。** 它们是 Godot 着色器的内置常量，写 `const float TAU = 6.2831853;`
+只会得到一行 `SHADER ERROR: Redefinition of 'TAU'` 与「整支材质不渲染」——而且报错里不带场景/节点名，
+排查时要按「哪支 shader 不显示」去逐个 grep。直接用内置常量，别为省事复制粘贴。
+
+**十八、shader 层的 `ColorRect` 必须 `mouse_filter = 2`（IGNORE）。** 默认 `STOP` 会吃掉鼠标事件：
+常驻特效盖在角色/卡面上时，点击与悬停会全部失效，表现为「卡牌点不动」而不是特效报错。
+用 `ColorRect` 拼特效层时，顺手把整棵子树的 `mouse_filter` 都设成 IGNORE。
+
+**十九、同一份 `ShaderMaterial` 被多个实例共用时，普通 `uniform` 会互相串值。** 想让每个实例有自己的
+尺寸/颜色参数，子资源要标 `resource_local_to_scene = true`（每个场景实例一份），或者干脆只用
+`instance uniform` + `SetInstanceShaderParameter` 逐实例写。前者适合「每实例一次」的常量（画布尺寸、半径），
+后者适合逐帧变化的量（进度、亮度）。
+

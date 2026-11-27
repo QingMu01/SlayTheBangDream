@@ -10,11 +10,12 @@ namespace ItsCrychic.Scripts.Nodes.VFX;
 
 /// <summary>
 /// 遗忘形态的常驻月相与轨道牌影：曲库余量驱动月相，成功吞牌驱动满月。
-/// 观感与状态语义见 docs/oblivion-form-vfx-design.md。
+/// 观感与状态语义见 docs/oblivion-form-vfx-design.md；实现记录见 docs/mechanic-authoring.md 12.5。
 /// </summary>
 /// <remarks>
-/// 图形全部由 <see cref="_Draw" /> 程序化绘制，靠绘制顺序（月后牌影 → 月轮 → 月前牌影）实现纵深遮挡，
-/// 不需要贴图与 SubViewport；节点父级是生物 <c>Visuals</c> 之前的兄弟位，整组落在角色之后。
+/// 月面、月缘与光芒由 <c>oblivion_form_moon</c> 绘制，牌影由 <c>oblivion_form_moon_card</c> 绘制，
+/// 两者都是逐帧写 instance uniform，不碰共享材质。纵深遮挡靠 <c>z_index</c>（月后牌影 &lt; 月轮 &lt; 月前牌影），
+/// 因此不需要 SubViewport；节点父级是生物 <c>Visuals</c> 之前的兄弟位，整组落在角色之后。
 /// </remarks>
 [Tool]
 public sealed partial class OblivionFormMoonVfx : Node2D
@@ -31,6 +32,16 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     private const float AnchorXOfBounds = 0.13f;
     private const float AnchorYOfBounds = 0.22f;
 
+    /// <summary>月轮画布边长 / 半径：留出外辉光与三重薄月缘的位置。</summary>
+    private const float MoonQuadFactor = 4.3f;
+
+    /// <summary>牌影画布（含外侧冷光）与卡片本身的尺寸，均以月轮半径为单位。</summary>
+    private const float CardQuadFactorX = 1.49f;
+    private const float CardQuadFactorY = 1.83f;
+    private const float CardWidthFactor = 0.686f;
+    private const float CardHeightFactor = 0.971f;
+    private const float CardChamferFactor = 0.16f;
+
     /// <summary>轨道 3D 半径与月轮半径之比（对应设计书 180×64 px 投影）。</summary>
     private const float OrbitRadiusFactor = 2.571f;
 
@@ -38,9 +49,6 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     private const float OrbitMinorFactor = 0.356f;
 
     private const float OrbitTiltDegrees = -14f;
-
-    private const float CardWidthFactor = 0.686f;
-    private const float CardHeightFactor = 0.971f;
 
     private const float OrbitPeriod = 6.0f;
     private const float BreathPeriod = 3.2f;
@@ -64,38 +72,37 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     private const float PhaseFallSeconds = 0.26f;
     private const float RefillReach = 1.22f;
 
-    /// <summary>吞牌进度到此值后，牌影改画在月盘之前（被真实遮挡）。</summary>
+    /// <summary>吞牌进度到此值后，牌影改画在月轮之前（被真实遮挡）。</summary>
     private const float SwallowOcclusionStart = 0.52f;
 
-    private static readonly Color PlateColor = new("#130511");
-    private static readonly Color FaceColor = new("#B3F2FD");
-    private static readonly Color CrimsonColor = new("#B0189C");
-    private static readonly Color TriggerColor = new("#E887DE");
-    private static readonly Color CardTintColor = new("#7799CC");
-    private static readonly Color ContactColor = new("#FEFDFE");
+    private const int BackCardZ = -1;
+    private const int FrontCardZ = 1;
 
-    private static readonly float[] SeamAngles = [-2.18f, -0.92f, 0.48f];
-
-    private static readonly (float Factor, float AlphaScale)[] HaloLayers =
-    [
-        (1.02f, 1.00f), (1.06f, 0.62f), (1.12f, 0.34f), (1.20f, 0.16f),
-    ];
-
-    private const int LitSamples = 36;
+    private static readonly StringName PhaseParam = "phase";
+    private static readonly StringName FaceGlowParam = "face_glow";
+    private static readonly StringName SeamGlowParam = "seam_glow";
+    private static readonly StringName RimFlashParam = "rim_flash";
+    private static readonly StringName BurstParam = "burst";
+    private static readonly StringName ContactParam = "contact";
+    private static readonly StringName ContactDirParam = "contact_dir";
+    private static readonly StringName FrontParam = "front";
+    private static readonly StringName CardGlowParam = "glow";
 
     private readonly CardSlot[] _cards = [new(), new(), new()];
-    private readonly Vector2[] _litCore = new Vector2[(LitSamples + 1) * 2];
-    private readonly Vector2[] _litSoft = new Vector2[(LitSamples + 1) * 2];
-    private readonly Vector2[] _litFaint = new Vector2[(LitSamples + 1) * 2];
-    private readonly Vector2[] _cardPoints = new Vector2[6];
-    private readonly Vector2[] _cardOutline = new Vector2[7];
-    private readonly Vector2[] _seamPoints = new Vector2[5];
+    private readonly ColorRect[] _cardNodes = new ColorRect[MaxCards];
+
+    private ColorRect _moon = null!;
+    private ColorRect _floorGlowNode = null!;
+    private ColorRect _swallow = null!;
+    private ShaderMaterial? _moonMaterial;
+    private ShaderMaterial? _cardMaterial;
 
     private Func<int>? _cardCount;
     private bool _drivenExternally;
     private bool _cardCountFailed;
+    private bool _geometryApplied;
     private float _moonRadius = 35f;
-    private float _groundOffset = 220f;
+    private float _groundOffset = 214f;
 
     private float _time;
     private float _orbitPhase;
@@ -109,13 +116,13 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     private float _rimFlash;
     private float _rimBurst;
     private float _contact;
-    private float _floorGlow;
+    private float _floorGlowLevel;
     private bool _fullHold;
 
     private bool _swallowActive;
     private Vector2 _swallowStart;
+    private Vector2 _swallowDirection = Vector2.Left;
     private float _swallowAngle;
-    private float _swallowAlpha;
     private int _swallowedIndex = -1;
 
     private bool _previewMode;
@@ -211,7 +218,7 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         _swallowActive = true;
         _swallowStart = OrbitPoint(angle);
         _swallowAngle = angle;
-        _swallowAlpha = CardAlpha(Mathf.Sin(angle)) * slot.Presence;
+        _swallowDirection = _swallowStart.LengthSquared() > 1f ? _swallowStart.Normalized() : Vector2.Left;
         _swallowedIndex = index;
         slot.Alive = false;
         slot.Swallowed = true;
@@ -245,8 +252,24 @@ public sealed partial class OblivionFormMoonVfx : Node2D
 
     public override void _Ready()
     {
+        _moon = GetNode<ColorRect>("Moon");
+        _floorGlowNode = GetNode<ColorRect>("FloorGlow");
+        _swallow = GetNode<ColorRect>("Swallow");
+        for (var i = 0; i < _cardNodes.Length; i++)
+            _cardNodes[i] = GetNode<ColorRect>($"Card{i}");
+
+        _moonMaterial = _moon.Material as ShaderMaterial;
+        _cardMaterial = _cardNodes[0].Material as ShaderMaterial;
+
+        if (Engine.IsEditorHint())
+            return;
+
+        _swallow.Visible = false;
+        _floorGlowNode.Visible = false;
+        ApplyGeometry(_moonRadius);
+
         // 游戏内由 Power 注入驱动；未被注入（F6 预览或舞台场景）时自行演示。
-        if (!_drivenExternally && VfxPreviewSupport.AutoPlayOnReady)
+        if (!_drivenExternally)
             CallDeferred(nameof(BeginPreview));
     }
 
@@ -259,7 +282,7 @@ public sealed partial class OblivionFormMoonVfx : Node2D
             Dismiss();
             _dismissElapsed += dt;
             ApplyAppearance();
-            QueueRedraw();
+            UpdateVisuals();
             if (_dismissElapsed >= DismissDuration && VfxPreviewSupport.ShouldSelfFree(this))
                 this.QueueFreeSafely();
             return;
@@ -276,7 +299,7 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         UpdateTimers(dt);
         AdvanceOrbit(dt);
         ApplyAppearance();
-        QueueRedraw();
+        UpdateVisuals();
     }
 
     private void PlaceByCreature(NCreature creatureNode)
@@ -287,12 +310,47 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         if (size.X <= 0f || size.Y <= 0f)
             return;
 
-        _moonRadius = Mathf.Clamp(size.Y * RadiusOfBounds, 24f, 46f);
+        ApplyGeometry(Mathf.Clamp(size.Y * RadiusOfBounds, 24f, 46f));
         var anchor = new Vector2(
             origin.X + size.X * AnchorXOfBounds,
             origin.Y + size.Y * AnchorYOfBounds);
         Position = anchor;
         _groundOffset = -anchor.Y;
+    }
+
+    /// <summary>画布尺寸与 shader 的像素口径必须成对写入，只改一边会让形状按旧尺度绘制。</summary>
+    private void ApplyGeometry(float radius)
+    {
+        _moonRadius = radius;
+        _geometryApplied = true;
+
+        var moonQuad = new Vector2(radius * MoonQuadFactor, radius * MoonQuadFactor);
+        SetQuad(_moon, moonQuad);
+        if (_moonMaterial != null)
+        {
+            _moonMaterial.SetShaderParameter("quad_size", moonQuad);
+            _moonMaterial.SetShaderParameter("radius_px", radius);
+        }
+
+        var cardQuad = new Vector2(radius * CardQuadFactorX, radius * CardQuadFactorY);
+        foreach (var card in _cardNodes)
+            SetQuad(card, cardQuad);
+        SetQuad(_swallow, cardQuad);
+        if (_cardMaterial != null)
+        {
+            _cardMaterial.SetShaderParameter("quad_size", cardQuad);
+            _cardMaterial.SetShaderParameter("card_size",
+                new Vector2(radius * CardWidthFactor, radius * CardHeightFactor));
+            _cardMaterial.SetShaderParameter("chamfer", radius * CardChamferFactor);
+        }
+
+        SetQuad(_floorGlowNode, new Vector2(radius * 3.6f, radius * 1.3f));
+    }
+
+    private static void SetQuad(ColorRect node, Vector2 size)
+    {
+        node.Size = size;
+        node.PivotOffset = size * 0.5f;
     }
 
     private void BeginPreview()
@@ -463,7 +521,7 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         _contact = Mathf.MoveToward(_contact, 0f, dt / 0.18f);
         _rimBurst = Mathf.MoveToward(_rimBurst, 0f, dt / RimBurstDuration);
         _holdGlow = Mathf.MoveToward(_holdGlow, _fullHold ? 1f : 0f, dt / 0.16f);
-        _floorGlow = Mathf.MoveToward(_floorGlow, _fullHold ? 1f : 0f, dt / 0.18f);
+        _floorGlowLevel = Mathf.MoveToward(_floorGlowLevel, _fullHold ? 1f : 0f, dt / 0.18f);
     }
 
     private void AdvanceOrbit(float dt)
@@ -482,6 +540,125 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         Scale = Vector2.One * Mathf.Lerp(0.55f, 1f, grow);
         Modulate = new Color(1f, 1f, 1f, appear);
         Visible = appear > 0.004f;
+    }
+
+    private void UpdateVisuals()
+    {
+        if (!_geometryApplied)
+            ApplyGeometry(_moonRadius);
+
+        UpdateMoonVisual();
+        UpdateCardVisuals();
+        UpdateSwallowVisual();
+        UpdateFloorGlowVisual();
+    }
+
+    private void UpdateMoonVisual()
+    {
+        var breathe = 1f + BreathAmount * Mathf.Sin(_time * Mathf.Tau / BreathPeriod);
+        var faceGlow = Mathf.Min(1.40f, 0.96f * breathe * (1f + 0.10f * _holdGlow + 0.16f * _peak));
+
+        SetInstance(_moon, PhaseParam, Mathf.Clamp(_phase, 0f, 1f));
+        SetInstance(_moon, FaceGlowParam, faceGlow);
+        SetInstance(_moon, SeamGlowParam,
+            Mathf.Clamp(Mathf.Max(_peak, _holdGlow * 0.6f) + _contact * 0.5f, 0f, 1f));
+        SetInstance(_moon, RimFlashParam, _rimFlash);
+        SetInstance(_moon, BurstParam, _rimBurst);
+        SetInstance(_moon, ContactParam, _contact);
+        if (_swallowActive || _contact > 0.001f)
+            SetInstance(_moon, ContactDirParam, _swallowDirection);
+    }
+
+    private void UpdateCardVisuals()
+    {
+        for (var i = 0; i < _cards.Length; i++)
+        {
+            var card = _cards[i];
+            var node = _cardNodes[i];
+            if (!card.Alive || card.Presence <= 0.004f)
+            {
+                node.Visible = false;
+                continue;
+            }
+
+            var angle = _orbitPhase + card.Angle;
+            var depth = Mathf.Sin(angle);
+            var position = OrbitPoint(angle);
+            var scale = CardScale(depth);
+
+            // 补位牌影从轨道外侧淡入：位移与缩放一起回收，才读得成「新牌影补入槽位」。
+            if (card.Refill > 0.001f)
+            {
+                var ease = EaseOutCubic(1f - card.Refill);
+                position *= Mathf.Lerp(RefillReach, 1f, ease);
+                scale *= Mathf.Lerp(0.72f, 1f, ease);
+            }
+
+            var squash = 1f - 0.34f * Mathf.Abs(Mathf.Cos(angle));
+            var rotation = Mathf.DegToRad(OrbitTiltDegrees) * 0.65f + 0.10f * Mathf.Sin(angle);
+            PlaceCard(node, position, rotation, new Vector2(scale * squash, scale),
+                card.Presence, (depth + 1f) * 0.5f, depth < 0f ? BackCardZ : FrontCardZ, 0f);
+        }
+    }
+
+    private void UpdateSwallowVisual()
+    {
+        if (!_swallowActive)
+        {
+            _swallow.Visible = false;
+            return;
+        }
+
+        var progress = ConsumeProgress;
+        var linear = EaseInQuad(progress);
+        var edge = _swallowDirection * (_moonRadius * 0.92f);
+        var end = -_swallowDirection * (_moonRadius * 0.22f);
+        var control = _swallowStart.Lerp(edge, 0.6f) +
+                      new Vector2(-_swallowDirection.Y, _swallowDirection.X) * (_moonRadius * 0.26f);
+        var position = Bezier(_swallowStart, control, end, linear);
+
+        var fade = 1f - Mathf.Clamp((progress - 0.62f) / 0.38f, 0f, 1f);
+        var scale = CardScale(Mathf.Sin(_swallowAngle)) * Mathf.Lerp(1.08f, 1.22f, Mathf.Sin(progress * Mathf.Pi));
+        var narrow = Mathf.Lerp(1f, 0.07f, linear);
+
+        PlaceCard(_swallow, position, Mathf.DegToRad(OrbitTiltDegrees) * 0.65f,
+            new Vector2(scale * narrow, scale), Mathf.Max(fade, 0.05f), 1f,
+            progress > SwallowOcclusionStart ? BackCardZ : FrontCardZ, 0.5f + 0.5f * (1f - progress));
+    }
+
+    private void UpdateFloorGlowVisual()
+    {
+        var visible = _floorGlowLevel > 0.01f;
+        _floorGlowNode.Visible = visible;
+        if (!visible)
+            return;
+
+        var size = _floorGlowNode.Size;
+        _floorGlowNode.Position = new Vector2(-size.X * 0.5f, _groundOffset - size.Y * 0.5f);
+        _floorGlowNode.Modulate = new Color(1f, 1f, 1f, _floorGlowLevel * 0.55f);
+    }
+
+    private void PlaceCard(ColorRect node, Vector2 center, float rotation, Vector2 scale, float alpha, float front,
+        int zIndex, float glow)
+    {
+        var half = node.Size * 0.5f;
+        node.Visible = true;
+        node.PivotOffset = half;
+        node.Position = center - half;
+        node.Rotation = rotation;
+        node.Scale = scale;
+        node.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(alpha, 0f, 1f));
+        node.ZIndex = zIndex;
+
+        SetInstance(node, FrontParam, Mathf.Clamp(front, 0f, 1f));
+        SetInstance(node, CardGlowParam, Mathf.Clamp(glow, 0f, 1f));
+    }
+
+    /// <summary>instance uniform 逐实例生效，不写共享材质，编辑器里也不会把场景标记为已修改。</summary>
+    private static void SetInstance(CanvasItem node, StringName name, Variant value)
+    {
+        if (node.IsInsideTree())
+            node.SetInstanceShaderParameter(name, value);
     }
 
     private int ReadCardCount()
@@ -539,282 +716,6 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     }
 
     private static float CardScale(float depth) => 0.71f + 0.41f * ((depth + 1f) * 0.5f);
-
-    private static float CardAlpha(float depth) => 0.22f + 0.44f * ((depth + 1f) * 0.5f);
-
-    public override void _Draw()
-    {
-        var radius = _moonRadius;
-
-        foreach (var card in _cards)
-        {
-            if (!card.Alive || card.Presence <= 0.004f)
-                continue;
-            var angle = _orbitPhase + card.Angle;
-            if (Mathf.Sin(angle) < 0f)
-                DrawOrbitCard(card, angle, radius);
-        }
-
-        // 越过月缘后改画在月盘之前，让「被吞没」是真的遮挡而不是淡出。
-        if (_swallowActive && ConsumeProgress > SwallowOcclusionStart)
-            DrawSwallowCard(radius);
-
-        DrawMoon(radius);
-
-        foreach (var card in _cards)
-        {
-            if (!card.Alive || card.Presence <= 0.004f)
-                continue;
-            var angle = _orbitPhase + card.Angle;
-            if (Mathf.Sin(angle) >= 0f)
-                DrawOrbitCard(card, angle, radius);
-        }
-
-        if (_swallowActive && ConsumeProgress <= SwallowOcclusionStart)
-            DrawSwallowCard(radius);
-
-        DrawFloorGlow(radius);
-
-        if (_contact > 0.01f)
-            DrawContactLine(radius);
-
-        if (_rimBurst > 0.01f)
-            DrawRimBurst(radius);
-    }
-
-    private void DrawOrbitCard(CardSlot card, float angle, float radius)
-    {
-        var depth = Mathf.Sin(angle);
-        var presence = card.Presence;
-        var position = OrbitPoint(angle);
-        var scale = CardScale(depth);
-
-        // 补位牌影从轨道外侧淡入：位移与缩放一起回收，才读得成「新牌影补入槽位」。
-        if (card.Refill > 0.001f)
-        {
-            var ease = EaseOutCubic(1f - card.Refill);
-            position *= Mathf.Lerp(RefillReach, 1f, ease);
-            scale *= Mathf.Lerp(0.72f, 1f, ease);
-        }
-
-        var width = CardWidthFactor * radius * scale * (1f - 0.34f * Mathf.Abs(Mathf.Cos(angle)));
-        var height = CardHeightFactor * radius * scale;
-        var rotation = Mathf.DegToRad(OrbitTiltDegrees) * 0.65f + 0.10f * Mathf.Sin(angle);
-        var depthFactor = (depth + 1f) * 0.5f;
-
-        var fill = CardTintColor with { A = (0.17f + 0.17f * depthFactor) * presence };
-        var outline = new Color(CardTintColor.Lerp(FaceColor, depthFactor),
-            (0.34f + 0.44f * depthFactor) * presence);
-
-        DrawCardShape(position, width, height, rotation, fill, outline, presence, depthFactor);
-    }
-
-    private void DrawCardShape(Vector2 center, float width, float height, float rotation, Color fill, Color outline,
-        float detail, float depthFactor)
-    {
-        if (width < 1.2f || height < 1.2f)
-            return;
-
-        var halfWidth = width * 0.5f;
-        var halfHeight = height * 0.5f;
-        var chamfer = Mathf.Min(width, height) * 0.24f;
-
-        _cardPoints[0] = new Vector2(-halfWidth, -halfHeight);
-        _cardPoints[1] = new Vector2(halfWidth - chamfer, -halfHeight);
-        _cardPoints[2] = new Vector2(halfWidth, -halfHeight + chamfer);
-        _cardPoints[3] = new Vector2(halfWidth, halfHeight);
-        _cardPoints[4] = new Vector2(-halfWidth + chamfer, halfHeight);
-        _cardPoints[5] = new Vector2(-halfWidth, halfHeight - chamfer);
-
-        for (var i = 0; i < _cardPoints.Length; i++)
-            _cardPoints[i] = center + _cardPoints[i].Rotated(rotation);
-
-        for (var i = 0; i < _cardPoints.Length; i++)
-            _cardOutline[i] = _cardPoints[i];
-
-        _cardOutline[_cardPoints.Length] = _cardPoints[0];
-
-        DrawColoredPolygon(_cardPoints, fill);
-        DrawPolyline(_cardOutline, outline, 0.85f, true);
-
-        // 紫红细边只属于月前牌影，充当角色识别色，不铺满整张牌。
-        if (depthFactor > 0.62f && detail > 0.01f)
-        {
-            var accent = new Color(CrimsonColor, 0.34f * detail * (depthFactor - 0.62f) / 0.38f);
-            var from = center + new Vector2(-halfWidth * 0.52f, halfHeight).Rotated(rotation);
-            var to = center + new Vector2(halfWidth * 0.62f, halfHeight).Rotated(rotation);
-            DrawLine(from, to, accent, 1.1f, true);
-        }
-
-        if (depthFactor > 0.45f && detail > 0.01f)
-        {
-            var seamFrom = center + new Vector2(-halfWidth * 0.42f, -halfHeight * 0.20f).Rotated(rotation);
-            var seamTo = center + new Vector2(halfWidth * 0.42f, -halfHeight * 0.20f).Rotated(rotation);
-            DrawLine(seamFrom, seamTo, new Color(FaceColor, 0.26f * detail), 0.8f, true);
-        }
-    }
-
-    private void DrawSwallowCard(float radius)
-    {
-        var progress = Mathf.Clamp(_consumeElapsed / ConsumeDuration, 0f, 1f);
-        var linear = EaseInQuad(progress);
-        var direction = _swallowStart.LengthSquared() > 1f ? _swallowStart.Normalized() : new Vector2(0f, -1f);
-        var edge = direction * (radius * 0.92f);
-        var end = -direction * (radius * 0.22f);
-        var control = _swallowStart.Lerp(edge, 0.6f) + new Vector2(-direction.Y, direction.X) * (radius * 0.26f);
-        var position = Bezier(_swallowStart, control, end, linear);
-
-        var fade = 1f - Mathf.Clamp((progress - 0.62f) / 0.38f, 0f, 1f);
-        var scale = CardScale(Mathf.Sin(_swallowAngle)) * Mathf.Lerp(1.08f, 1.22f, Mathf.Sin(progress * Mathf.Pi));
-        var width = CardWidthFactor * radius * scale * Mathf.Lerp(1f, 0.07f, linear);
-        var height = CardHeightFactor * radius * scale * Mathf.Lerp(1f, 0.84f, progress);
-        var alpha = _swallowAlpha * Mathf.Max(fade, 0.05f);
-
-        var fill = new Color(0.16f, 0.32f, 0.40f, 0.70f * alpha);
-        var outline = new Color(FaceColor, Mathf.Min(1f, alpha * 1.2f));
-        DrawCardShape(position, width, height, Mathf.DegToRad(OrbitTiltDegrees) * 0.65f, fill, outline, alpha, 1f);
-    }
-
-    private void DrawMoon(float radius)
-    {
-        var breathe = 1f + BreathAmount * Mathf.Sin(_time * Mathf.Tau / BreathPeriod);
-        var phase = Mathf.Clamp(_phase, 0f, 1f);
-
-        // 外圈柔光只把月轮从亮背景里托起来，不参与月相表达。
-        var halo = 0.042f * breathe * (1f + 0.6f * _peak);
-        foreach (var (factor, alphaScale) in HaloLayers)
-            DrawCircle(Vector2.Zero, radius * factor, new Color(FaceColor, halo * alphaScale));
-
-        DrawCircle(Vector2.Zero, radius, PlateColor);
-
-        var terminator = radius * (1f - 2f * phase);
-        var faceAlpha = Mathf.Min(1f, 0.84f * breathe * (1f + 0.10f * _holdGlow + 0.18f * _peak));
-        var softShift = radius * 0.065f;
-
-        // 三道错位的月面多边形把终止线做出柔和过渡；朔月/满月两端退化成零面积，单独跳过。
-        DrawLitPass(terminator, radius, 1f, faceAlpha, _litCore);
-        DrawLitPass(terminator - softShift, radius, 0.34f, faceAlpha, _litSoft);
-        DrawLitPass(terminator - softShift * 2.2f, radius, 0.16f, faceAlpha, _litFaint);
-
-        DrawSeams(radius);
-
-        DrawArc(Vector2.Zero, radius, 0f, Mathf.Tau, 64, new Color(CrimsonColor, 0.42f), 1.15f, true);
-        DrawArc(Vector2.Zero, radius + 1.4f, 0f, Mathf.Tau, 64, new Color(CrimsonColor, 0.20f), 0.9f, true);
-        DrawArc(Vector2.Zero, radius - 0.5f, Mathf.Pi * 0.5f, Mathf.Pi * 1.5f, 28,
-            new Color(FaceColor, 0.55f * faceAlpha), 1.35f, true);
-
-        if (phase > 0.9f)
-        {
-            DrawArc(Vector2.Zero, radius, 0f, Mathf.Tau, 64,
-                new Color(ContactColor, 0.45f * Mathf.Clamp((phase - 0.9f) * 10f, 0f, 1f)), 1.1f, true);
-        }
-
-        if (_rimFlash > 0.01f)
-        {
-            DrawArc(Vector2.Zero, radius + 2.2f, 0f, Mathf.Tau, 64,
-                new Color(TriggerColor, 0.42f * _rimFlash), 1.6f, true);
-        }
-    }
-
-    private void DrawLitPass(float terminator, float radius, float alphaScale, float faceAlpha, Vector2[] buffer)
-    {
-        // 终止线越接近两端的自圆，多边形面积越接近 0，比例低于此处即视为不可见。
-        var clamped = Mathf.Clamp(terminator, -radius * 0.998f, radius);
-        var litFraction = (radius - clamped) * 0.5f / radius;
-        if (litFraction <= 0.012f)
-            return;
-
-        BuildLitPolygon(clamped, radius, buffer);
-        DrawColoredPolygon(buffer, new Color(FaceColor, faceAlpha * alphaScale));
-    }
-
-    private void DrawSeams(float radius)
-    {
-        var origin = new Vector2(-0.14f * radius, 0.10f * radius);
-        var ignite = (0.24f + 0.40f * Mathf.Max(_peak, _holdGlow * 0.7f) + 0.16f * _contact) *
-                     (0.22f + 0.78f * Mathf.Clamp(_phase, 0f, 1f));
-
-        foreach (var angle in SeamAngles)
-        {
-            var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-            var projection = origin.Dot(direction);
-            var discriminant = projection * projection - origin.LengthSquared() + radius * radius;
-            if (discriminant <= 0f)
-                continue;
-
-            var reach = -projection + Mathf.Sqrt(discriminant);
-            if (reach <= 0f)
-                continue;
-
-            var perpendicular = new Vector2(-direction.Y, direction.X) * (radius * 0.055f);
-            for (var i = 0; i < _seamPoints.Length; i++)
-            {
-                var t = i / (float)(_seamPoints.Length - 1);
-                var end = 0.94f + 0.05f * Mathf.Abs(Mathf.Cos(angle));
-            _seamPoints[i] = origin + direction * (reach * Mathf.Lerp(0.14f, end, t)) +
-                                 perpendicular * (t * t);
-            }
-
-            var alpha = Mathf.Min(1f, ignite * (0.72f - 0.26f * Mathf.Cos(angle - 0.6f)));
-            DrawPolyline(_seamPoints, new Color(CrimsonColor, alpha), 0.95f, true);
-        }
-
-    }
-
-    private void DrawContactLine(float radius)
-    {
-        var direction = _swallowStart.LengthSquared() > 1f ? _swallowStart.Normalized() : new Vector2(0f, -1f);
-        var angle = Mathf.Atan2(direction.Y, direction.X);
-        var alpha = Mathf.Clamp(_contact, 0f, 1f);
-
-        DrawArc(Vector2.Zero, radius * 0.93f, angle - 0.42f, angle + 0.42f, 16,
-            new Color(FaceColor, 0.75f * alpha), 1.8f, true);
-        DrawCircle(direction * (radius * 0.93f), 2.4f * alpha, new Color(ContactColor, 0.8f * alpha));
-    }
-
-    private void DrawFloorGlow(float radius)
-    {
-        if (_floorGlow <= 0.01f)
-            return;
-
-        DrawSetTransform(new Vector2(0f, _groundOffset), 0f, new Vector2(1f, 0.26f));
-        DrawCircle(Vector2.Zero, radius * 1.7f, new Color(FaceColor, 0.13f * _floorGlow));
-        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
-    }
-
-    private void DrawRimBurst(float radius)
-    {
-        for (var i = 0; i < 3; i++)
-        {
-            var progress = Mathf.Clamp((_rimBurst - i * 0.08f) / 0.72f, 0f, 1f);
-            if (progress <= 0f || progress >= 1f)
-                continue;
-
-            var ringRadius = radius * (1.03f + i * 0.075f) + radius * 0.13f * EaseOutCubic(progress);
-            var alpha = (1f - progress) * (1f - progress) * 0.42f;
-            DrawArc(Vector2.Zero, ringRadius, 0f, Mathf.Tau, 56,
-                new Color(i == 0 ? FaceColor : TriggerColor, alpha), 0.9f, true);
-        }
-    }
-
-    /// <summary>终止线是一段椭圆：半轴 <c>a = R(1-2p)</c>，据此多边形面积恰好等于照亮比例。</summary>
-    private void BuildLitPolygon(float terminator, float radius, Vector2[] buffer)
-    {
-        for (var i = 0; i <= LitSamples; i++)
-        {
-            var t = i / (float)LitSamples;
-            var y = Mathf.Lerp(radius, -radius, t);
-            buffer[i] = new Vector2(-Mathf.Sqrt(Mathf.Max(0f, radius * radius - y * y)), y);
-        }
-
-        for (var i = 0; i <= LitSamples; i++)
-        {
-            var t = i / (float)LitSamples;
-            var y = Mathf.Lerp(-radius, radius, t);
-            var x = terminator * Mathf.Sqrt(Mathf.Max(0f, 1f - y * y / (radius * radius)));
-            buffer[LitSamples + 1 + i] = new Vector2(-x, y);
-        }
-    }
 
     private static Vector2 Bezier(Vector2 from, Vector2 control, Vector2 to, float t)
     {
