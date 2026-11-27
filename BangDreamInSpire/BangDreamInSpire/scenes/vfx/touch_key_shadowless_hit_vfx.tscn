@@ -1,34 +1,42 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Nodes/VFX/TouchKeyShadowlessHitVfx.cs" id="1_script"]
 [ext_resource type="Shader" path="res://BangDreamInSpire/shaders/touch_key_slice.gdshader" id="2_slice"]
 [ext_resource type="Shader" path="res://BangDreamInSpire/shaders/touch_key_core.gdshader" id="3_core"]
 [ext_resource type="Shader" path="res://BangDreamInSpire/shaders/touch_key_echo_sliver.gdshader" id="4_sliver"]
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_base"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_key"]
 shader = ExtResource("2_slice")
-shader_parameter/fill_color = Color(0.070588, 0.133333, 0.376471, 1.000000)
-shader_parameter/corner_radius = 5
-shader_parameter/edge_soft = 1.2
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_face"]
-shader = ExtResource("2_slice")
-shader_parameter/fill_color = Color(1.000000, 0.721569, 0.521569, 1.000000)
-shader_parameter/corner_radius = 3
-shader_parameter/edge_soft = 1
+shader_parameter/body_color = Color(0.070588, 0.133333, 0.376471, 1.000000)
+shader_parameter/face_color = Color(1.000000, 0.721569, 0.521569, 1.000000)
+shader_parameter/lip_color = Color(0.905882, 0.588235, 0.400000, 1.000000)
+shader_parameter/rim = 2.2
+shader_parameter/bottom_radius = 7
+shader_parameter/top_radius = 2
+shader_parameter/face_shade = 0.08
+shader_parameter/sheen = 0.045
+shader_parameter/sheen_width = 0.85
+shader_parameter/taper = 0.05
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_shadow"]
 shader = ExtResource("2_slice")
-shader_parameter/fill_color = Color(0.556863, 0.556863, 0.556863, 0.300000)
-shader_parameter/corner_radius = 5
-shader_parameter/edge_soft = 1.2
+shader_parameter/body_color = Color(0.556863, 0.556863, 0.556863, 0.300000)
+shader_parameter/face_color = Color(0.556863, 0.556863, 0.556863, 0.300000)
+shader_parameter/lip_color = Color(0.470588, 0.470588, 0.470588, 0.300000)
+shader_parameter/rim = 2.2
+shader_parameter/bottom_radius = 7
+shader_parameter/top_radius = 2
+shader_parameter/face_shade = 0.05
+shader_parameter/sheen = 0.015
+shader_parameter/sheen_width = 0.85
+shader_parameter/taper = 0.05
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_core"]
 shader = ExtResource("3_core")
 shader_parameter/core_color = Color(1.000000, 0.945098, 0.870588, 1.000000)
-shader_parameter/edge_soft = 1.3
-shader_parameter/tip_ratio = 0.22
-shader_parameter/hdr_gain = 2.4
+shader_parameter/edge_soft = 2.6
+shader_parameter/tip_ratio = 0.44
+shader_parameter/hdr_gain = 3.2
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_wipe"]
 shader = ExtResource("3_core")
@@ -48,174 +56,144 @@ script = ExtResource("1_script")
 [node name="Shadow" type="Node2D" parent="."]
 z_index = 1
 position = Vector2(0, 0)
-[node name="Key0" type="ColorRect" parent="Shadow"]
+[node name="Key0" type="Node2D" parent="Shadow"]
+position = Vector2(-92, -3)
+[node name="Slice" type="ColorRect" parent="Shadow/Key0"]
 material = SubResource("ShaderMaterial_shadow")
 instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(56, 122)
+instance_shader_parameters/quad_size = Vector2(54, 118)
+instance_shader_parameters/tint = Color(1.04, 1.00, 0.96, 1)
 instance_shader_parameters/wipe = 0.0
-offset_left = -122
-offset_top = -64
-offset_right = -66
-offset_bottom = 58
+offset_left = -27
+offset_top = -59
+offset_right = 27
+offset_bottom = 59
 mouse_filter = 2
-[node name="Key1" type="ColorRect" parent="Shadow"]
+[node name="Key2" type="Node2D" parent="Shadow"]
+position = Vector2(0, 0)
+[node name="Slice" type="ColorRect" parent="Shadow/Key2"]
 material = SubResource("ShaderMaterial_shadow")
 instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(34, 60)
+instance_shader_parameters/quad_size = Vector2(54, 124)
+instance_shader_parameters/tint = Color(1.00, 1.01, 0.99, 1)
 instance_shader_parameters/wipe = 0.0
-offset_left = -64
-offset_top = -64
-offset_right = -30
-offset_bottom = -4
+offset_left = -27
+offset_top = -62
+offset_right = 27
+offset_bottom = 62
 mouse_filter = 2
-[node name="Key2" type="ColorRect" parent="Shadow"]
+[node name="Key4" type="Node2D" parent="Shadow"]
+position = Vector2(92, -2)
+[node name="Slice" type="ColorRect" parent="Shadow/Key4"]
 material = SubResource("ShaderMaterial_shadow")
 instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(56, 128)
+instance_shader_parameters/quad_size = Vector2(54, 120)
+instance_shader_parameters/tint = Color(0.98, 1.01, 1.01, 1)
 instance_shader_parameters/wipe = 0.0
-offset_left = -28
-offset_top = -64
-offset_right = 28
-offset_bottom = 64
-mouse_filter = 2
-[node name="Key3" type="ColorRect" parent="Shadow"]
-material = SubResource("ShaderMaterial_shadow")
-instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(34, 62)
-instance_shader_parameters/wipe = 0.0
-offset_left = 30
-offset_top = -64
-offset_right = 64
-offset_bottom = -2
-mouse_filter = 2
-[node name="Key4" type="ColorRect" parent="Shadow"]
-material = SubResource("ShaderMaterial_shadow")
-instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(56, 124)
-instance_shader_parameters/wipe = 0.0
-offset_left = 66
-offset_top = -64
-offset_right = 122
+offset_left = -27
+offset_top = -60
+offset_right = 27
 offset_bottom = 60
+mouse_filter = 2
+[node name="Key1" type="Node2D" parent="Shadow"]
+position = Vector2(-46, -34)
+[node name="Slice" type="ColorRect" parent="Shadow/Key1"]
+material = SubResource("ShaderMaterial_shadow")
+instance_shader_parameters/alpha = 0.0
+instance_shader_parameters/quad_size = Vector2(32, 56)
+instance_shader_parameters/tint = Color(0.97, 0.99, 1.02, 1)
+instance_shader_parameters/wipe = 0.0
+offset_left = -16
+offset_top = -28
+offset_right = 16
+offset_bottom = 28
+mouse_filter = 2
+[node name="Key3" type="Node2D" parent="Shadow"]
+position = Vector2(46, -33)
+[node name="Slice" type="ColorRect" parent="Shadow/Key3"]
+material = SubResource("ShaderMaterial_shadow")
+instance_shader_parameters/alpha = 0.0
+instance_shader_parameters/quad_size = Vector2(32, 58)
+instance_shader_parameters/tint = Color(1.02, 0.97, 1.00, 1)
+instance_shader_parameters/wipe = 0.0
+offset_left = -16
+offset_top = -29
+offset_right = 16
+offset_bottom = 29
 mouse_filter = 2
 [node name="Keys" type="Node2D" parent="."]
 z_index = 3
 position = Vector2(0, 0)
 [node name="Key0" type="Node2D" parent="Keys"]
-position = Vector2(-94, -3)
-[node name="Base" type="ColorRect" parent="Keys/Key0"]
-material = SubResource("ShaderMaterial_base")
+position = Vector2(-92, -3)
+[node name="Slice" type="ColorRect" parent="Keys/Key0"]
+material = SubResource("ShaderMaterial_key")
 instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(56, 122)
-instance_shader_parameters/wipe = 0.0
-offset_left = -28
-offset_top = -61
-offset_right = 28
-offset_bottom = 61
-mouse_filter = 2
-[node name="Face" type="ColorRect" parent="Keys/Key0"]
-material = SubResource("ShaderMaterial_face")
-instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(52, 118)
-offset_left = -26
+instance_shader_parameters/quad_size = Vector2(54, 118)
+instance_shader_parameters/tint = Color(1.04, 1.00, 0.96, 1)
+offset_left = -27
 offset_top = -59
-offset_right = 26
+offset_right = 27
 offset_bottom = 59
 mouse_filter = 2
 [node name="Key2" type="Node2D" parent="Keys"]
 position = Vector2(0, 0)
-[node name="Base" type="ColorRect" parent="Keys/Key2"]
-material = SubResource("ShaderMaterial_base")
+[node name="Slice" type="ColorRect" parent="Keys/Key2"]
+material = SubResource("ShaderMaterial_key")
 instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(56, 128)
-instance_shader_parameters/wipe = 0.0
-offset_left = -28
-offset_top = -64
-offset_right = 28
-offset_bottom = 64
-mouse_filter = 2
-[node name="Face" type="ColorRect" parent="Keys/Key2"]
-material = SubResource("ShaderMaterial_face")
-instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(52, 124)
-offset_left = -26
+instance_shader_parameters/quad_size = Vector2(54, 124)
+instance_shader_parameters/tint = Color(1.00, 1.01, 0.99, 1)
+offset_left = -27
 offset_top = -62
-offset_right = 26
+offset_right = 27
 offset_bottom = 62
 mouse_filter = 2
 [node name="Key4" type="Node2D" parent="Keys"]
-position = Vector2(94, -2)
-[node name="Base" type="ColorRect" parent="Keys/Key4"]
-material = SubResource("ShaderMaterial_base")
+position = Vector2(92, -2)
+[node name="Slice" type="ColorRect" parent="Keys/Key4"]
+material = SubResource("ShaderMaterial_key")
 instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(56, 124)
-instance_shader_parameters/wipe = 0.0
-offset_left = -28
-offset_top = -62
-offset_right = 28
-offset_bottom = 62
-mouse_filter = 2
-[node name="Face" type="ColorRect" parent="Keys/Key4"]
-material = SubResource("ShaderMaterial_face")
-instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(52, 120)
-offset_left = -26
+instance_shader_parameters/quad_size = Vector2(54, 120)
+instance_shader_parameters/tint = Color(0.98, 1.01, 1.01, 1)
+offset_left = -27
 offset_top = -60
-offset_right = 26
+offset_right = 27
 offset_bottom = 60
 mouse_filter = 2
 [node name="Key1" type="Node2D" parent="Keys"]
-position = Vector2(-47, -34)
-[node name="Base" type="ColorRect" parent="Keys/Key1"]
-material = SubResource("ShaderMaterial_base")
+position = Vector2(-46, -34)
+[node name="Slice" type="ColorRect" parent="Keys/Key1"]
+material = SubResource("ShaderMaterial_key")
 instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(34, 60)
-instance_shader_parameters/wipe = 0.0
-offset_left = -17
-offset_top = -30
-offset_right = 17
-offset_bottom = 30
-mouse_filter = 2
-[node name="Face" type="ColorRect" parent="Keys/Key1"]
-material = SubResource("ShaderMaterial_face")
-instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(30, 56)
-offset_left = -15
+instance_shader_parameters/quad_size = Vector2(32, 56)
+instance_shader_parameters/tint = Color(0.97, 0.99, 1.02, 1)
+offset_left = -16
 offset_top = -28
-offset_right = 15
+offset_right = 16
 offset_bottom = 28
 mouse_filter = 2
 [node name="Key3" type="Node2D" parent="Keys"]
-position = Vector2(47, -33)
-[node name="Base" type="ColorRect" parent="Keys/Key3"]
-material = SubResource("ShaderMaterial_base")
+position = Vector2(46, -33)
+[node name="Slice" type="ColorRect" parent="Keys/Key3"]
+material = SubResource("ShaderMaterial_key")
 instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(34, 62)
-instance_shader_parameters/wipe = 0.0
-offset_left = -17
-offset_top = -31
-offset_right = 17
-offset_bottom = 31
-mouse_filter = 2
-[node name="Face" type="ColorRect" parent="Keys/Key3"]
-material = SubResource("ShaderMaterial_face")
-instance_shader_parameters/alpha = 0.0
-instance_shader_parameters/quad_size = Vector2(30, 58)
-offset_left = -15
+instance_shader_parameters/quad_size = Vector2(32, 58)
+instance_shader_parameters/tint = Color(1.02, 0.97, 1.00, 1)
+offset_left = -16
 offset_top = -29
-offset_right = 15
+offset_right = 16
 offset_bottom = 29
 mouse_filter = 2
 [node name="Core" type="ColorRect" parent="."]
 z_index = 6
 material = SubResource("ShaderMaterial_core")
-instance_shader_parameters/quad_size = Vector2(106, 5)
+instance_shader_parameters/quad_size = Vector2(84, 4)
 instance_shader_parameters/strength = 1.0
-offset_left = -82
-offset_top = -2.5
-offset_right = 24
-offset_bottom = 2.5
-pivot_offset = Vector2(53, 2.5)
+offset_left = -71
+offset_top = -2
+offset_right = 13
+offset_bottom = 2
+pivot_offset = Vector2(42, 2)
 rotation = 1.5708
 mouse_filter = 2
 [node name="WipeLine" type="ColorRect" parent="."]

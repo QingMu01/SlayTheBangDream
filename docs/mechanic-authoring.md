@@ -568,18 +568,20 @@ public sealed class MyMechanic : IBangDreamMechanic
 | 时长 | A 0.29s（命中在 0.15s）、B 0.30s、C 0.38s（飞行 0.26s） | 场景脚本常量 |
 | 预载 | 三张场景加入 `BangDreamPreloadManager.CombatAssets` | `Scripts/Utils/BangDreamPreloadManager.cs` |
 
-**形状语法：三长两短的五枚独立切片**（不是压在图上的完整键盘）
+**形状语法：三长两短的五枚相邻切片**（不是压在图上的完整键盘）
 
-五枚切片左右各留真缝（长键 52、短键 30、缝 6，命中幕总宽 240），顶端对齐、短键只到大半高，端点错落——
-同色的长/短键若互相覆盖会读成一块带窗的板，真缝 + 每片自己的 navy 底形才读成键盘。施法幕是同一套几何缩到 194×82。
+长键 54、短键 32、缝 3（命中幕总宽 240），顶端对齐、短键只到大半高、底端错落；短键骑在长键的接缝上，
+读成黑键位。每片是一支 shader 画出来的完整琴键：navy 侧壁、键面竖向明暗（顶部受光）、前缘唇边 + 受光细线、
+一道竖向反光、4% 微透视，五枚各带 2%–4% 的色偏——只换材质色的素矩形会读成「贴片」，这些才是琴键的厚度。
+施法幕同一套几何缩到 194×82。
 
 | 幕 | 层 | 作用 | 起止 |
 |---|---|---|---|
-| A `touch_key_shadowless_cast_vfx` | `Keys/Key0..4` → `Base`（MIX `#122260`）+ `Face`（MIX `#FFB885`） | 主体：五枚切片同时显现，中央长键与右侧短键下陷 8px / 压缩到 0.86 | 0–0.29 |
-| A | `Touch/Edge`（ADD 短横亮边）、`Touch/Core`（ADD 暖白小核） | 触点：只交代「按下了什么」 | 0.09–0.22 |
-| B `touch_key_shadowless_hit_vfx` | `Keys/Key0..4`（同上） | 唯一峰值：五键同压，中央键压缩 0.82、其余 0.90/0.94 | 0–0.125 |
-| B | `Core`（ADD 5×106 竖亮芯，`hdr_gain 2.4`） | 键缝挤出的光，高亮保持 2 帧 | 0.012–0.075 |
-| B | `Shadow/Key0..4`（MIX `#8E8E8E`，材料峰值 α 0.30） | 迟到影：反向偏移 16px + 下移 6px → 70ms 内追齐 | 0.095–0.17 |
+| A `touch_key_shadowless_cast_vfx` | `Keys/Key0..4/Slice`（MIX：navy 侧壁 + 暖桃键面 + 唇边） | 主体：五枚切片同时显现，中央长键与右侧短键下陷 8px / 压缩到 0.86 | 0–0.29 |
+| A | `Touch/Glint`（本体 `dot.png`，ADD 柔光）、`Touch/Edge`（ADD 短亮边） | 触点：只交代「按下了什么」 | 0.09–0.22 |
+| B `touch_key_shadowless_hit_vfx` | `Keys/Key0..4/Slice`（同上） | 唯一峰值：五键同压，中央键压缩 0.82、其余 0.90/0.94 | 0–0.125 |
+| B | `Core`（ADD 4×84 竖亮芯，`hdr_gain 3.2`） | 键缝挤出的光，高亮保持 2 帧 | 0.012–0.075 |
+| B | `Shadow/Key0..4/Slice`（MIX `#8E8E8E`，材料峰值 α 0.30） | 迟到影：反向偏移 16px + 下移 6px → 70ms 内追齐 | 0.095–0.17 |
 | B | `WipeLine`（ADD 横抹键线） | 从上往下扫过，扫到哪灰影消到哪（逐片按同一道锋面换算 wipe） | 0.17–0.222 |
 | B | `Sliver`（MIX 阻尼正弦） | 收尾：一小段低亮声纹 | 0.222–0.292 |
 | C `touch_key_shadowless_echo_vfx` | `Flight/Orb` + `Flight/Trail`（复用 `oscillation_echo_orb` / `_trail`） | **一颗**蓝球沿浅弧回弦，朝上弓以避开意图条 | 0–0.26 |
@@ -590,7 +592,8 @@ public sealed class MyMechanic : IBangDreamMechanic
 
 **素材来源**：三支新 shader 随仓库入库——`touch_key_slice`（MIX 底形/键面 + 抹除）、`touch_key_core`（ADD 窄亮芯 /
 短亮边 / 抹键线，同一支靠旋转改朝向）、`touch_key_echo_sliver`（MIX 声纹）。C 直接复用核心既有的回波球与拖尾 shader，
-收束环引用本体 `res://BangDreamInSpire/images/vfx/whiteRing.png`（BODY）。不新增 PNG、无 Polaris 导出。
+收束环引用本体 `res://BangDreamInSpire/images/vfx/whiteRing.png`（BODY），施法幕触点的柔光引用本体
+`res://images/vfx/dot.png`（BODY，与震荡的接触热核同一张）。不新增 PNG、无 Polaris 导出。
 
 **已知限制**：
 

@@ -106,7 +106,7 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
 
     private Vector2 _coreCenter = new(-29f, 0f);
 
-    private Vector2 _coreSize = new(106f, 5f);
+    private Vector2 _coreSize = new(84f, 4f);
 
     private Vector2 _coreWorldSize = new(104f, 5f);
 
@@ -128,15 +128,14 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
 
     private sealed record KeyTrack(
         Node2D Node,
-        ColorRect Base,
-        ColorRect Face,
+        ColorRect Slice,
         Vector2 BasePosition,
         Vector2 BaseScale,
         int Kind,
         float PressDepth,
         float Compress);
 
-    private sealed record ShadowTrack(ColorRect Quad, Vector2 BasePosition, float Top, float Bottom);
+    private sealed record ShadowTrack(Node2D Node, ColorRect Slice, Vector2 BasePosition, float Top, float Bottom);
 
     [Export]
     public bool Play
@@ -229,22 +228,22 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
         for (var i = 0; i < KeyCount; i++)
         {
             if (GetNodeOrNull<Node2D>($"Keys/Key{i}") is not { } key ||
-                GetNodeOrNull<ColorRect>($"Keys/Key{i}/Base") is not { } baseQuad ||
-                GetNodeOrNull<ColorRect>($"Keys/Key{i}/Face") is not { } faceQuad)
+                GetNodeOrNull<ColorRect>($"Keys/Key{i}/Slice") is not { } slice)
                 continue;
 
             var (kind, depth, compress) = KindOf(i);
-            _keys.Add(new KeyTrack(key, baseQuad, faceQuad, key.Position, key.Scale, kind, depth, compress));
+            _keys.Add(new KeyTrack(key, slice, key.Position, key.Scale, kind, depth, compress));
         }
 
         for (var i = 0; i < KeyCount; i++)
         {
-            if (GetNodeOrNull<ColorRect>($"Shadow/Key{i}") is not { } quad)
+            if (GetNodeOrNull<Node2D>($"Shadow/Key{i}") is not { } shadowNode ||
+                GetNodeOrNull<ColorRect>($"Shadow/Key{i}/Slice") is not { } shadowSlice)
                 continue;
 
-            var half = quad.Size * 0.5f;
-            _shadow.Add(new ShadowTrack(quad, quad.Position,
-                quad.Position.Y - half.Y, quad.Position.Y + half.Y));
+            var half = shadowSlice.Size.Y * 0.5f;
+            _shadow.Add(new ShadowTrack(shadowNode, shadowSlice, shadowNode.Position,
+                shadowNode.Position.Y - half, shadowNode.Position.Y + half));
         }
 
         if (_spawnWorld != Vector2.Zero)
@@ -297,11 +296,11 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
         for (var i = 0; i < _shadow.Count; i++)
         {
             var shortKey = i is SmallShortKeys or LargeShortKeys;
-            _shadow[i].Quad.Visible = !(shortKey && _hideShortKeys);
+            _shadow[i].Node.Visible = !(shortKey && _hideShortKeys);
         }
 
         // 亮芯竖着落在中央长键与左侧短键的缝上；宽度给下限，小体型也读得出一条芯。
-        _coreWorldSize = new Vector2(_coreSize.X * fit, Mathf.Max(4.2f, _coreSize.Y * fit));
+        _coreWorldSize = new Vector2(_coreSize.X * fit, Mathf.Max(3.6f, _coreSize.Y * fit));
         ConfigureQuad(_core, _coreWorldSize,
             new Vector2(_coreCenter.X * fit, _coreCenter.Y * fit), Mathf.Pi * 0.5f);
 
@@ -326,15 +325,14 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
         {
             key.Node.Position = key.BasePosition;
             key.Node.Scale = key.BaseScale;
-            SetAlpha(key.Base, 0f);
-            SetAlpha(key.Face, 0f);
+            SetAlpha(key.Slice, 0f);
         }
 
         foreach (var track in _shadow)
         {
-            track.Quad.Visible = false;
-            track.Quad.SetInstanceShaderParameter("wipe", 0f);
-            track.Quad.SetInstanceShaderParameter("alpha", 0f);
+            track.Node.Visible = false;
+            track.Slice.SetInstanceShaderParameter("wipe", 0f);
+            track.Slice.SetInstanceShaderParameter("alpha", 0f);
         }
 
         _core.SetInstanceShaderParameter("strength", 0f);
@@ -368,8 +366,7 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
             key.Node.Position = key.BasePosition + new Vector2(0f, press * key.PressDepth);
             key.Node.Scale = new Vector2(key.BaseScale.X * Mathf.Lerp(1f, 1.03f, press), key.BaseScale.Y * compress);
 
-            SetAlpha(key.Base, fade);
-            SetAlpha(key.Face, fade);
+            SetAlpha(key.Slice, fade);
         }
     }
 
@@ -404,9 +401,9 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
 
         foreach (var track in _shadow)
         {
-            track.Quad.Visible = true;
-            track.Quad.Position = track.BasePosition + localOffset;
-            track.Quad.SetInstanceShaderParameter("alpha", appear);
+            track.Node.Visible = true;
+            track.Node.Position = track.BasePosition + localOffset;
+            track.Slice.SetInstanceShaderParameter("alpha", appear);
         }
     }
 
@@ -419,7 +416,7 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
         foreach (var track in _shadow)
         {
             var span = Mathf.Max(track.Bottom - track.Top, 0.001f);
-            track.Quad.SetInstanceShaderParameter("wipe", Mathf.Clamp((frontier - track.Top) / span, 0f, 1f));
+            track.Slice.SetInstanceShaderParameter("wipe", Mathf.Clamp((frontier - track.Top) / span, 0f, 1f));
         }
 
         var active = time >= WipeStart && time < WipeEnd + 0.012f;

@@ -47,7 +47,10 @@ public partial class TouchKeyShadowlessCastVfx : Node2D
 
     private Node2D _touch = null!;
     private ColorRect _touchEdge = null!;
-    private ColorRect _touchCore = null!;
+    private Sprite2D _touchGlint = null!;
+
+    private Vector2 _glintBaseScale = Vector2.One;
+    private Color _glintBaseColor = Colors.White;
 
     /// <summary>入树后应用的世界坐标。</summary>
     private Vector2 _spawnWorld;
@@ -57,7 +60,7 @@ public partial class TouchKeyShadowlessCastVfx : Node2D
 
     private Tween? _tween;
 
-    private sealed record KeyTrack(Node2D Node, ColorRect Base, ColorRect Face, Vector2 BasePosition, Vector2 BaseScale);
+    private sealed record KeyTrack(Node2D Node, ColorRect Slice, Vector2 BasePosition, Vector2 BaseScale);
 
     [Export]
     public bool Play
@@ -98,16 +101,18 @@ public partial class TouchKeyShadowlessCastVfx : Node2D
     {
         _touch = GetNode<Node2D>("Touch");
         _touchEdge = GetNode<ColorRect>("Touch/Edge");
-        _touchCore = GetNode<ColorRect>("Touch/Core");
+        _touchGlint = GetNode<Sprite2D>("Touch/Glint");
+
+        _glintBaseScale = _touchGlint.Scale;
+        _glintBaseColor = _touchGlint.Modulate;
 
         for (var i = 0; i < KeyCount; i++)
         {
             if (GetNodeOrNull<Node2D>($"Keys/Key{i}") is not { } key ||
-                GetNodeOrNull<ColorRect>($"Keys/Key{i}/Base") is not { } baseQuad ||
-                GetNodeOrNull<ColorRect>($"Keys/Key{i}/Face") is not { } faceQuad)
+                GetNodeOrNull<ColorRect>($"Keys/Key{i}/Slice") is not { } slice)
                 continue;
 
-            _keys.Add(new KeyTrack(key, baseQuad, faceQuad, key.Position, key.Scale));
+            _keys.Add(new KeyTrack(key, slice, key.Position, key.Scale));
         }
 
         if (_spawnWorld != Vector2.Zero)
@@ -145,13 +150,12 @@ public partial class TouchKeyShadowlessCastVfx : Node2D
         {
             key.Node.Position = key.BasePosition;
             key.Node.Scale = key.BaseScale;
-            SetAlpha(key.Base, 0f);
-            SetAlpha(key.Face, 0f);
+            SetAlpha(key.Slice, 0f);
         }
 
         _touch.Position = Vector2.Zero;
         _touchEdge.SetInstanceShaderParameter("strength", 0f);
-        _touchCore.SetInstanceShaderParameter("strength", 0f);
+        _touchGlint.Modulate = new Color(_glintBaseColor.R, _glintBaseColor.G, _glintBaseColor.B, 0f);
     }
 
     private void ApplyState(float progress)
@@ -179,8 +183,7 @@ public partial class TouchKeyShadowlessCastVfx : Node2D
 
             var envelope = appear * fade;
             // 被压的两枚键更实：这一下按的是哪两个键要一眼看得出来。
-            SetAlpha(key.Base, envelope);
-            SetAlpha(key.Face, envelope * (pressed ? Mathf.Lerp(0.82f, 1f, press) : 0.70f));
+            SetAlpha(key.Slice, envelope * (pressed ? Mathf.Lerp(0.86f, 1f, press) : 0.72f));
         }
 
         // 触点必须跟被压的键一起下陷，否则会浮在键面上。
@@ -189,7 +192,9 @@ public partial class TouchKeyShadowlessCastVfx : Node2D
         var contactFade = 1f - Mathf.Clamp((time - _hitMoment) / 0.07f, 0f, 1f);
         var strength = EaseInQuad(contact) * contactFade;
         _touchEdge.SetInstanceShaderParameter("strength", strength);
-        _touchCore.SetInstanceShaderParameter("strength", strength * 0.9f);
+        _touchGlint.Modulate = new Color(_glintBaseColor.R, _glintBaseColor.G, _glintBaseColor.B,
+            _glintBaseColor.A * strength);
+        _touchGlint.Scale = _glintBaseScale * Mathf.Lerp(0.7f, 1.25f, strength);
     }
 
     /// <summary>本组 shader 覆写 COLOR，modulate 不生效，透明度必须写 instance uniform。</summary>
