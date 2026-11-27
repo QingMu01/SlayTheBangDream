@@ -17,6 +17,9 @@ instance uniform float burst = 0.0;
 instance uniform float contact = 0.0;
 instance uniform vec2 contact_dir = vec2(-1.0, 0.0);
 
+// 秒：只用于光束的缓慢起伏与拉丝，不做整月旋转。
+instance uniform float time = 0.0;
+
 // 画布边长（px）；月轮直径取其中约 47%，其余留给光晕与三重月缘。
 uniform vec2 quad_size = vec2(150.0, 150.0);
 uniform float radius_px = 35.0;
@@ -64,22 +67,22 @@ float fbm(vec2 p)
 // 月海 / 环形山：只在亮面读得出来，暗面靠极低的对比保形。
 vec3 SurfaceColor(vec2 sp, float rn)
 {
-	// 两层月海：低频给出大块暗陆，中频补碎块，边界都收得比烟雾紧。
-	float sea = smoothstep(0.545, 0.610, fbm(sp * 1.35 + vec2(3.7, 1.9)));
-	float maria = smoothstep(0.520, 0.585, fbm(sp * 3.10 + vec2(9.1, 2.4)));
-	float craters = fbm(sp * 8.5 + vec2(11.3, 5.1));
-	float pit = smoothstep(0.605, 0.680, craters);
-	float rim = smoothstep(0.680, 0.735, craters) * (1.0 - smoothstep(0.735, 0.815, craters));
+	// 两层月海：低频给出大块暗陆，中频补碎块；环形山宁少不密，密了读成脏点。
+	float sea = smoothstep(0.520, 0.575, fbm(sp * 1.05 + vec2(3.7, 1.9)));
+	float maria = smoothstep(0.545, 0.610, fbm(sp * 2.40 + vec2(9.1, 2.4)));
+	float craters = fbm(sp * 5.2 + vec2(11.3, 5.1));
+	float pit = smoothstep(0.660, 0.730, craters);
+	float rim = smoothstep(0.730, 0.775, craters) * (1.0 - smoothstep(0.775, 0.845, craters));
 
 	vec3 lit = face_color.rgb;
-	lit = mix(lit, maria_color.rgb * 0.82, sea * 0.42);
-	lit = mix(lit, maria_color.rgb, maria * 0.52);
-	lit = mix(lit, maria_color.rgb * 0.42, pit * 0.60);
-	lit += face_color.rgb * rim * 0.26;
+	lit = mix(lit, maria_color.rgb * 0.72, sea * 0.58);
+	lit = mix(lit, maria_color.rgb, maria * 0.46);
+	lit = mix(lit, maria_color.rgb * 0.46, pit * 0.42);
+	lit += face_color.rgb * rim * 0.22;
 
 	// 球面感：靠月缘压暗，只在最外侧留一道亮边，避免读成平贴纸。
-	lit *= mix(0.52, 1.0, smoothstep(1.0, 0.58, rn));
-	lit += face_color.rgb * exp(-pow((rn - 0.955) / 0.045, 2.0)) * 0.20;
+	lit *= mix(0.50, 1.06, smoothstep(1.0, 0.58, rn));
+	lit += face_color.rgb * exp(-pow((rn - 0.955) / 0.045, 2.0)) * 0.26;
 	return lit;
 }
 
@@ -105,8 +108,8 @@ void fragment()
 	vec3 inner = mix(plate, surface, lit);
 
 	// 终止线暖光：暗侧贴着分界亮一圈，紫红是这张卡图的识别色，不铺满月面。
-	float term_distance = exp(-pow((p.x - terminator) / (radius * 0.34), 2.0)) * (1.0 - lit);
-	inner += crimson_color.rgb * term_distance * (0.34 + 0.50 * seam_glow);
+	float term_distance = exp(-pow((p.x - terminator) / (radius * 0.20), 2.0)) * (1.0 - lit);
+	inner += crimson_color.rgb * term_distance * (0.34 + 0.45 * seam_glow);
 
 	// ---- 分瓣接缝：从偏心原点发散的弧线 + 一道短同心弧 ----
 	vec2 seam_origin = vec2(-0.14, 0.10) * radius;
@@ -135,38 +138,57 @@ void fragment()
 	inner += rim_color * rim_line * (0.42 + 0.55 * lit + 0.75 * rim_flash);
 	inner += crimson_color.rgb * exp(-pow((r - (radius + 1.6)) / 0.8, 2.0)) * (0.26 + 0.4 * rim_flash);
 
-	// ---- 吞牌的接触线：冷青细弧 + 触点 ----
+	// ---- 吞牌的接触线：冷青细弧 + 近白触点 ----
+	// 接触点常落在亮面上，冷青压不出对比，因此弧线取冷青到触发的浅紫、触点用近白。
 	if (contact > 0.001) {
 		vec2 dir = normalize(p + vec2(0.0001));
 		float angular = acos(clamp(dot(dir, contact_dir), -1.0, 1.0));
 		float touch_arc = exp(-pow(angular / 0.40, 2.0))
 			* exp(-pow((r - radius * 0.93) / (radius * 0.05), 2.0));
 		float touch_dot = exp(-length(p - contact_dir * radius * 0.93) / 1.9);
-		inner += (face_color.rgb * touch_arc * 0.85 + face_color.rgb * touch_dot * 1.1) * contact;
+		vec3 touch_color = mix(face_color.rgb * 1.15, trigger_color.rgb, 0.45);
+		inner += (touch_color * touch_arc * 0.95 + vec3(1.0, 0.99, 1.0) * touch_dot * 1.25) * contact;
 	}
 
-	// ---- 外部冷光：外辉光 + 放射光芒 + 满月三重薄月缘 ----
+	// ---- 外部月光：贴边日冕 + 双色辉光 + 楔形光束 + 满月拉丝 ----
 	float halo_intensity = 0.0;
 	vec3 halo_color = vec3(0.0);
+	float outside = max(r - radius, 0.0);
 
-	float bloom = exp(-max(r - radius, 0.0) / (radius * 0.24)) * (1.0 - disc);
-	halo_intensity += bloom * (0.13 + 0.10 * face_glow);
-	halo_color += face_color.rgb * bloom;
+	// 日冕：贴着月缘的一道亮环，让轮廓「在发光」而不是「被描了边」。
+	float corona = exp(-outside / (radius * 0.055)) * (1.0 - disc);
+	halo_intensity += corona * (0.34 + 0.20 * face_glow);
+	halo_color += face_color.rgb * corona;
 
-	// 光芒：细芯 + 外围柔光，长度取哈希；太均齐会读成蛛网。
-	float spokes = 14.0;
+	// 宽辉光：近处冷青、远处偏触发浅紫，读成月光而不是一团白雾。
+	float bloom = exp(-outside / (radius * 0.34)) * (1.0 - disc);
+	vec3 bloom_color = mix(face_color.rgb, trigger_color.rgb,
+		smoothstep(0.0, radius * 1.5, outside));
+	halo_intensity += bloom * (0.14 + 0.09 * face_glow);
+	halo_color += bloom_color * bloom;
+
+	// 楔形光束：外宽内窄、长度取哈希、缓慢起伏；太均齐会读成蛛网。
+	float spokes = 9.0;
 	float cell = floor((angle / TAU + 0.5) * spokes);
-	float cell_angle = (cell + 0.5) / spokes * TAU - 3.14159;
-	float delta = abs(mod(angle - cell_angle + 3.14159, TAU) - 3.14159);
+	float cell_angle = (cell + 0.5) / spokes * TAU - PI;
+	float delta = abs(mod(angle - cell_angle + PI, TAU) - PI);
 	float cell_hash = hash12(vec2(cell, 3.0));
-	float length = (0.05 + 0.42 * cell_hash) * radius;
-	float falloff = exp(-max(r - radius, 0.0) / max(length, 1.0));
-	float core = exp(-pow(delta / (0.013 + 0.012 * cell_hash), 2.0));
-	float soft = exp(-pow(delta / 0.13, 2.0)) * 0.26;
-	float spike = (core + soft) * falloff * (1.0 - disc) * step(0.28, cell_hash);
-	float spike_gain = (0.22 + 0.18 * face_glow) * (0.45 + 0.55 * cell_hash);
-	halo_intensity += spike * spike_gain;
-	halo_color += mix(face_color.rgb, trigger_color.rgb, cell_hash * 0.45) * spike;
+	float beam_width = 0.022 + 0.050 * cell_hash + 0.06 * (outside / radius);
+	// 少数几束拉长成主光，其余短促，读成月光而不是均匀光芒。
+	float beam_length = (0.16 + 0.55 * cell_hash + 0.85 * pow(cell_hash, 6.0)) * radius;
+	float beam_core = exp(-pow(delta / (beam_width * 0.42), 2.0));
+	float beam = (exp(-pow(delta / beam_width, 2.0)) + beam_core * 0.65)
+		* exp(-outside / max(beam_length, 1.0));
+	beam *= 0.78 + 0.22 * sin(time * 0.85 + cell_hash * TAU);
+	beam *= (1.0 - disc) * step(0.20, cell_hash);
+	halo_intensity += beam * (0.21 + 0.18 * face_glow);
+	vec3 beam_color = mix(face_color.rgb, trigger_color.rgb, 0.20 + 0.45 * smoothstep(0.0, radius * 1.5, outside));
+	halo_color += beam_color * beam;
+
+	// 满月峰值的一线横向拉丝：只在触发窗口出现，常驻时不抢戏。
+	float streak = exp(-pow(p.y / (radius * 0.055), 2.0)) * exp(-abs(p.x) / (radius * 1.7)) * burst;
+	halo_intensity += streak * 0.20;
+	halo_color += face_color.rgb * streak;
 
 	if (burst > 0.001) {
 		for (int i = 0; i < 3; i++) {
@@ -183,6 +205,10 @@ void fragment()
 		halo_intensity += full_bloom * 0.22;
 		halo_color += face_color.rgb * full_bloom;
 	}
+
+	// 画布边缘淡出：光晕吃到方形画布边界会露出一条硬直边。
+	float edge_fade = 1.0 - smoothstep(0.34, 0.495, max(abs(UV.x - 0.5), abs(UV.y - 0.5)));
+	halo_intensity *= edge_fade;
 
 	vec3 halo = halo_intensity > 0.0001 ? halo_color / halo_intensity : vec3(0.0);
 	float halo_alpha = clamp(halo_intensity, 0.0, 1.0);

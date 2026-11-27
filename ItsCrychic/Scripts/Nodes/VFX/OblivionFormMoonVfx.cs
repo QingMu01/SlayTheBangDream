@@ -33,14 +33,15 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     private const float AnchorYOfBounds = 0.22f;
 
     /// <summary>月轮画布边长 / 半径：留出外辉光与三重薄月缘的位置。</summary>
-    private const float MoonQuadFactor = 4.3f;
+    private const float MoonQuadFactor = 5.2f;
 
     /// <summary>牌影画布（含外侧冷光）与卡片本身的尺寸，均以月轮半径为单位。</summary>
     private const float CardQuadFactorX = 1.49f;
     private const float CardQuadFactorY = 1.83f;
-    private const float CardWidthFactor = 0.686f;
-    private const float CardHeightFactor = 0.971f;
-    private const float CardChamferFactor = 0.16f;
+    private const float CardWidthFactor = 0.743f;
+    private const float CardHeightFactor = 1.057f;
+    private const float CardCornerRadiusFactor = 0.062f;
+    private const float CardChamferCutFactor = 0.143f;
 
     /// <summary>轨道 3D 半径与月轮半径之比（对应设计书 180×64 px 投影）。</summary>
     private const float OrbitRadiusFactor = 2.571f;
@@ -87,6 +88,8 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     private static readonly StringName ContactDirParam = "contact_dir";
     private static readonly StringName FrontParam = "front";
     private static readonly StringName CardGlowParam = "glow";
+    private static readonly StringName TimeParam = "time";
+    private static readonly StringName LightDirParam = "light_dir";
 
     private readonly CardSlot[] _cards = [new(), new(), new()];
     private readonly ColorRect[] _cardNodes = new ColorRect[MaxCards];
@@ -341,7 +344,8 @@ public sealed partial class OblivionFormMoonVfx : Node2D
             _cardMaterial.SetShaderParameter("quad_size", cardQuad);
             _cardMaterial.SetShaderParameter("card_size",
                 new Vector2(radius * CardWidthFactor, radius * CardHeightFactor));
-            _cardMaterial.SetShaderParameter("chamfer", radius * CardChamferFactor);
+            _cardMaterial.SetShaderParameter("corner_radius", radius * CardCornerRadiusFactor);
+            _cardMaterial.SetShaderParameter("chamfer_cut", radius * CardChamferCutFactor);
         }
 
         SetQuad(_floorGlowNode, new Vector2(radius * 3.6f, radius * 1.3f));
@@ -565,6 +569,7 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         SetInstance(_moon, RimFlashParam, _rimFlash);
         SetInstance(_moon, BurstParam, _rimBurst);
         SetInstance(_moon, ContactParam, _contact);
+        SetInstance(_moon, TimeParam, _time);
         if (_swallowActive || _contact > 0.001f)
             SetInstance(_moon, ContactDirParam, _swallowDirection);
     }
@@ -650,8 +655,13 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         node.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(alpha, 0f, 1f));
         node.ZIndex = zIndex;
 
+        // 月轮是牌影唯一的光源：把「指向月亮」的方向换算到卡片局部空间，边缘受光才对得上。
+        var light = center.LengthSquared() > 1f ? (-center).Rotated(-rotation).Normalized() : Vector2.Left;
+
         SetInstance(node, FrontParam, Mathf.Clamp(front, 0f, 1f));
         SetInstance(node, CardGlowParam, Mathf.Clamp(glow, 0f, 1f));
+        SetInstance(node, TimeParam, _time);
+        SetInstance(node, LightDirParam, light);
     }
 
     /// <summary>instance uniform 逐实例生效，不写共享材质，编辑器里也不会把场景标记为已修改。</summary>
