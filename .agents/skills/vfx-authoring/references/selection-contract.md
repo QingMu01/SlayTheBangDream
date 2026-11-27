@@ -47,7 +47,9 @@
 
 旧文档说「黑底素材不可用，包围盒恒为 `x0.00-1.00 y0.00-1.00`」——**这已不成立**。
 
-v4 特征会检测**贴边均匀背景**（`border_uniform`）：识别到黑底/白底时，主体框是
+特征 **v4 起**会检测**贴边均匀背景**（`border_uniform`）——这套证据词汇至今沿用，
+当前实例的特征版本以 spec 的 `versions.featuresVersion` 为准（schema v14 的库为 10，
+不要拿"v4"当当前版本号）。识别到黑底/白底时，主体框是
 **剔除背景后的内容框**，框会收紧，尺寸结论可用。只有在"未识别到任何背景、整幅即主体"
 （掩码方法 `full_frame`）时框才等于满幅——此时才不得据框定缩放。
 
@@ -62,6 +64,8 @@ v4 特征会检测**贴边均匀背景**（`border_uniform`）：识别到黑底
 1. `get_selection_spec` 取权威取值；
 2. `search_assets` 主体级检索（`role`/`facets`/`dimensions`/`target_px`/`unknown_features`）拿到候选，
    关注 `risks` 与 `required_review`：**未知证据不会被当作通过**；
+   `preview="contact_sheet"` 可在同一响应带出本页联络表，响应对应的 `candidate_set_id`
+   直接交给后续 `render_contact_sheet` / `get_assets` / `export_assets`，避免手抄 uuid 串批；
 3. `render_contact_sheet` 粗筛 + 接近原分辨率目视；
 4. 预演脚本对候选做形态/混合近似，用上面的对照表解释差异；
 5. 选材结论写入本特效计划；补描述、修误标是独立的元数据维护任务，不属于本 skill（见 [asset-selection.md](asset-selection.md)）。

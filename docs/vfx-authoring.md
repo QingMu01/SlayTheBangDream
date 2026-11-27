@@ -134,7 +134,7 @@ ffmpeg -y -loglevel error -framerate 60 \
 
 素材应服务已经成立的动态草样，可来自资产库、工程已有资源、本体、程序化形状/shader 或新绘；资产库不是设计起点，也不是唯一来源。**使用 Polaris MCP 从资产库取素材时**（库在 MCP 服务侧，本仓库不硬编码它的路径），流程：
 
-1. `search_assets` 定位候选。除 `tags: ["VFX"]` / 关键词 / `kinds` 外，**优先用结构化过滤**（SQL 级，`total` 即真实命中数）：`alpha`、`fill_ratio`、`glow_range`、`edge_softness`、`dark_outline`、`layout`、`colors` + `color_min_ratio`、`sub_types`。首轮定位用 `detail: "minimal"` 省 token，再用 `render_contact_sheet` 拼图确认形态。主体级选材（`role` / `mode` / `facets` / `dimensions` / `target_px` / `tint` / `blend` / `unknown_features`）的受控取值先读 `get_selection_spec`，**不要凭记忆猜**；重点看 `risks` 与 `required_review`。
+1. `search_assets` 定位候选。除 `tags: ["VFX"]` / 关键词 / `kinds` 外，**优先用结构化过滤**（SQL 级，`total` 即真实命中数）：`alpha`、`fill_ratio`、`glow_range`、`edge_softness`、`dark_outline`、`layout`、`colors` + `color_min_ratio`、`sub_types`；图集语义、纹理类型与带字排除可用 AI 元数据硬过滤 `atlas_mode` / `texture_kind` / `text_presence`（stale 元数据不参与过滤与检索，搜不到不等于库里没有）。首轮定位用 `detail: "minimal"` 省 token，再用 `render_contact_sheet` 拼图确认形态；也可用 `preview: "contact_sheet"` 在检索响应里直接带出本页联络表，并把返回的 `candidate_set_id` 交给后续联络表 / 详情 / 导出，避免手抄 uuid 串批。主体级选材（`role` / `mode` / `facets` / `dimensions` / `target_px` / `tint` / `blend` / `unknown_features`）的受控取值先读 `get_selection_spec`，**不要凭记忆猜**；重点看 `risks` 与 `required_review`。
 2. `get_asset_group_preview` 读取图集的切分参数（行列数、单帧尺寸）——**这是设置 `hframes`/`vframes` 的唯一依据**，不要目测。
 3. `export_assets` 导出到仓库内但不入库的 `.scratch/vfx/`，**不要在资产库内改名**。每个资产的导出子目录会附 `_provenance.json`（uuid / 名称 / 标签 / 描述 / 逐文件 hash），这是溯源依据。
 4. **复制前先做本体归属校验**（见 §4.1）：`BODY` 直接引用本体 uid，`REVIEW` 先人工判定，只有 `LOCAL` 才继续复制。

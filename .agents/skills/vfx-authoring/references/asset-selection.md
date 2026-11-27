@@ -37,7 +37,7 @@
 library_info                  # 首次连接：库规模、已有标签、覆盖率
   ↓
 search_assets                 # 结构化过滤定位候选（纯文本，最省 token）
-  ↓
+  ↓                           #   preview="contact_sheet" 可在同一响应带出本页联络表，省一轮调用
 render_contact_sheet          # 批量目视（≤256 个，cell_size 128–256）★关键步骤
   ↓
 get_assets                    # 同批 uuid 批量读文本 + features（≤64 个）
@@ -48,6 +48,12 @@ get_asset_group_preview       # 图集/序列帧：拿帧结构（hframes/vframe
   ↓
 export_assets                 # 导出到 .scratch/vfx/（绝对路径，自动创建目录）
 ```
+
+**`candidate_set_id` 优先于手抄 uuid 列表**：每次 `search_assets` 都会返回它（0 命中省略），
+`render_contact_sheet` / `get_assets` / `export_assets` 可直接传入，保证同一批有序候选——
+编号与内联预览徽标、`export_assets` 的 `selected` 位置号是同一套。它是**会话内快照**
+（TTL 600 s，进程重启即失效），条目元数据变过会进 `stale_items[]` 回显，不要跨会话复用，
+也不要把它当成库内持久身份（溯源仍靠 uuid）。
 
 ## `search_assets` 的结构化过滤（比关键词强得多）
 
@@ -69,6 +75,20 @@ export_assets                 # 导出到 .scratch/vfx/（绝对路径，自动�
 | `kinds` / `sub_types` | `image` / `asset_group`；`grid_atlas` / `image_sequence` / `atlas` |
 | `width` / `height` | 像素尺寸区间。**太小要放大，会糊**——见陷阱 8 |
 
+AI 元数据硬过滤（接受英文 id / 中文标签 / 别名；字段内 OR、字段间 AND）：
+
+| 参数 | 用途 |
+|---|---|
+| **`atlas_mode`** | 图集语义：`animation_sequence`（顺序播放帧）/ `static_variants`（**静态变体，不是播放帧**）。比靠连通数猜图集可靠 |
+| `texture_kind` | 纹理类型：`noise` / `halftone`——找噪声、网点纹理时直接用 |
+| **`text_presence`** | 文字类型（如罗马数字）。**贴图进特效前排除带字素材**，否则文字会被一起染色、放大穿帮 |
+| `motion` | 动作过滤（如 flap）；配合 `loop` 区分循环 / 单次 |
+| `field_status` | 字段级新鲜度，每项 `field:status`（如 `motion:uncertain`），多条件 AND。主要服务标注排产，选材主线一般不用 |
+
+**stale（过期）元数据既不参与上述值型过滤，也不进检索文本**——所以「按元数据搜不到」
+不等于「库里没有」，可能只是标注过期或尚未标注。怀疑这种情况时退回不依赖 AI 元数据的
+特征过滤（`alpha` / `holes` / `components` / `fill_ratio` 等）再目视。
+
 **一次到位的常用组合**（找"干净、可染色、实心的单颗星芒"）：
 
 ```
@@ -78,7 +98,16 @@ holes: [0, 0], dark_outline: [0, 0],
 width: [128, 2048]
 ```
 
-**AND 查询无命中时会自动放宽为 OR**，并在 `relaxed` 字段说明——看到 `relaxed` 就说明你的条件是"或"的关系，别误判。
+**只有 `query` 文本的多词 AND 无命中时才自动放宽为 OR**，并在 `relaxed` 字段说明——看到 `relaxed`
+就说明文本条件是"或"的关系，别误判。**结构化过滤条件之间不会互相放宽**：不可匹配的条件就是 0 命中，
+非法取值报 `invalid_params`。主体级选材另有独立的 `widen`（默认 `auto`）：`mode=strict` 且严格档
+命中 < 5 条时自动追加一次放宽档，**只放宽角色默认过滤与 facet 的 AND→OR，显式约束不动**；
+逐条候选看 `match_via = strict|widened`，诊断在 `effective_constraints.widened`。
+
+**关键词检索现在也会命中 AI 元数据词元**（FTS v3：`name` 权重 10 > `metadata` 9 > `semantics` 5，
+旧七字段描述已并入 `semantics`）。查询词正好是受控词元（id / 中文标签 / 别名，单 token）时，
+带该词元的资产会排在"描述里顺带提到"的前面——只改排序、不过滤。结构化过滤仍是硬约束，
+关键词适合探方向，不适合当排除依据。
 
 ## 特征字段解读（`get_asset` / `get_assets` 的 `features`）
 
@@ -93,7 +122,7 @@ width: [128, 2048]
 | 透明占比 / alpha 状态 | 看「透明占比」数值 + `alpha_has_non_opaque`：**有没有 alpha 由布尔量决定**，别用透明占比的百分比反推（v4 起口径明确） |
 | 辉光 | 档位直接决定能不能当"发光核心"层 |
 | 亮度 | 与辉光一起决定明度档位 |
-| **主体框 / 对象** | 看 v4 的「背景」与掩码方法：有 alpha → 按 alpha 事实取内容框；**识别到贴边均匀背景（黑底/白底）→ 剔除背景后取内容框，框会收紧**；只有在「未识别到背景、整幅即主体」时框才等于满幅，此时尺寸结论不可用于缩放。黑底素材**不是**不可用 |
+| **主体框 / 对象** | 看「背景」与掩码方法（v4 起的口径，当前特征版本以 spec 的 `versions.featuresVersion` 为准）：有 alpha → 按 alpha 事实取内容框；**识别到贴边均匀背景（黑底/白底）→ 剔除背景后取内容框，框会收紧**；只有在「未识别到背景、整幅即主体」时框才等于满幅，此时尺寸结论不可用于缩放。黑底素材**不是**不可用 |
 | **洞数** | 有洞 → 圆环 / 框线。**但"洞"也可能是不该有的中心空洞**——见下方陷阱 2 |
 | **中心孔** | 单独一栏（experimental）：只有"洞的质心落在主体框中心区 + 覆盖中心像素 + 面积达标"才算中心孔，**不能用任意孔洞替代** |
 | **深色描边** | `> 0` 表示自带描边。染成单色时描边会残留异色（如金边在冷色下变黄边）；黑底加法贴图不判此项（边缘发暗是衰减而非描边，会显示"不适用"） |
@@ -142,6 +171,10 @@ alpha 状态：alpha_has_non_opaque ?
 
 以**当前工具描述与实测**为准，不要依据旧笔记判断工具缺失。例如：`render_asset_preview` 已自动叠棋盘格底并附 `features`；`export_assets` 会自动创建目标目录；`search_assets` 的 `detail="minimal"` 可用。改造且已定素材时跳过库内侦察。
 
+**客户端会话里的工具描述可能滞后于服务端**（2026-11 实测：会话工具 schema 未列出
+`atlas_mode` / `texture_kind` / `text_presence` / `motion`，但服务端已接受并真实过滤）。
+以 `get_selection_spec` 与实测为准；新参数传入后若报 `invalid_params` 才是真的不支持。
+
 ## 导出、本体归属校验与命名
 
 导出到仓库内但不入库的 `.scratch/vfx/`；`export_assets` 的 `directory` 给绝对路径。
@@ -165,4 +198,4 @@ python .agents/skills/vfx-authoring/scripts/check_asset_origin.py <导出目录>
 
 ## 回写描述（本 skill 不做）
 
-本 skill 对素材库**只读**。补描述、修误标是独立的元数据维护任务，按 Polaris 工具的 `update_asset_metadata` / `validate_metadata` 流程处理；特效流程只记录来源凭据。
+本 skill 对素材库**只读**。补描述、修误标是独立的元数据维护任务，按 Polaris 工具的 `update_metadata` / `update_descriptions` / `validate_metadata` 流程处理（旧名 `update_asset_metadata` 已并入 `update_metadata`）；特效流程只记录来源凭据。
