@@ -552,6 +552,53 @@ public sealed class MyMechanic : IBangDreamMechanic
 **已知限制**：`FastMode = Instant`（玩家 UI 不提供，仅测试/非交互路径）下所有等待被跳过，三击会在同一帧结算，
 三套特效应按「瞬发叠击」预期；此时两段时长会压到 0.05s 尽量跟上。
 
+### 12.5 卡牌专属特效：触键无影（无影落键 / 迟到灰影 / 单球回弦）
+
+「触键无影」是祥子的单体攻击（1 费、Uncommon、7 伤害 / 升级 9、`余音` 关键字），命中后按
+`TotalDamage + OverkillDamage` 获得余音。观感设计见 [设计书](touch-key-shadowless-vfx-design.md)；实现拆成三幕、
+全部程序化（不新增 PNG、不使用本体斩击）。
+
+| 项 | 事实 | 出处 |
+|---|---|---|
+| 触发 | `TouchKeyShadowless.OnPlay`：`WithAttackerFx` 放 A、`WithHitVfxNode` 放 B、结果求和后按收益放 C | `ItsCrychic/Scripts/Cards/Saki/Attack/TouchKeyShadowless.cs` |
+| 时序 | A 的压键峰值＝攻击动画等待（`Owner.Character.AttackAnimDelay`，本项目 0.15s），由卡牌传进 `Create(..., hitMoment)`，不写死常量；命中幕不进 `WithWaitBeforeHit` | `TouchKeyShadowlessCastVfx.Create` |
+| 命中点缓存 | B 的 `CaptureHitWorld(target, caster)` 在伤害结算前取 `VfxSpawnPosition`：致死与溢出伤害时目标节点随后就查不到 | 同上 |
+| 零收益 | 余音收益为 0（完全格挡 / 无效命中）时不生成 C；B 仍播低强度压键反馈 | 同上 |
+| 基类 | 三幕都是 `Node2D`，不参与结算；C 挂 `NCombatRoom.CombatVfxContainer`，与目标存活解耦 | 按 §2 判定 |
+| 时长 | A 0.29s（命中在 0.15s）、B 0.30s、C 0.38s（飞行 0.26s） | 场景脚本常量 |
+| 预载 | 三张场景加入 `BangDreamPreloadManager.CombatAssets` | `Scripts/Utils/BangDreamPreloadManager.cs` |
+
+**形状语法：三长两短的五枚独立切片**（不是压在图上的完整键盘）
+
+五枚切片左右各留真缝（长键 52、短键 30、缝 6，命中幕总宽 240），顶端对齐、短键只到大半高，端点错落——
+同色的长/短键若互相覆盖会读成一块带窗的板，真缝 + 每片自己的 navy 底形才读成键盘。施法幕是同一套几何缩到 194×82。
+
+| 幕 | 层 | 作用 | 起止 |
+|---|---|---|---|
+| A `touch_key_shadowless_cast_vfx` | `Keys/Key0..4` → `Base`（MIX `#122260`）+ `Face`（MIX `#FFB885`） | 主体：五枚切片同时显现，中央长键与右侧短键下陷 8px / 压缩到 0.86 | 0–0.29 |
+| A | `Touch/Edge`（ADD 短横亮边）、`Touch/Core`（ADD 暖白小核） | 触点：只交代「按下了什么」 | 0.09–0.22 |
+| B `touch_key_shadowless_hit_vfx` | `Keys/Key0..4`（同上） | 唯一峰值：五键同压，中央键压缩 0.82、其余 0.90/0.94 | 0–0.125 |
+| B | `Core`（ADD 5×106 竖亮芯，`hdr_gain 2.4`） | 键缝挤出的光，高亮保持 2 帧 | 0.012–0.075 |
+| B | `Shadow/Key0..4`（MIX `#8E8E8E`，材料峰值 α 0.30） | 迟到影：反向偏移 16px + 下移 6px → 70ms 内追齐 | 0.095–0.17 |
+| B | `WipeLine`（ADD 横抹键线） | 从上往下扫过，扫到哪灰影消到哪（逐片按同一道锋面换算 wipe） | 0.17–0.222 |
+| B | `Sliver`（MIX 阻尼正弦） | 收尾：一小段低亮声纹 | 0.222–0.292 |
+| C `touch_key_shadowless_echo_vfx` | `Flight/Orb` + `Flight/Trail`（复用 `oscillation_echo_orb` / `_trail`） | **一颗**蓝球沿浅弧回弦，朝上弓以避开意图条 | 0–0.26 |
+| C | `Absorb/Ring`（本体 `whiteRing.png`，约 37px） | 收束环接 `NLingeredOrbitVfx` 的聚集 | 0.245–0.375 |
+
+**定尺**：B 按目标命中框缩放（设计基准 320×300、键组 240×128），宽度夹在目标宽的 78% 且不超过 280px；
+命中框窄于 140px 时省掉两枚短键，只留三枚长键。亮芯与抹键线按世界尺寸重算，避免小体型把亮芯缩成一条缝。
+
+**素材来源**：三支新 shader 随仓库入库——`touch_key_slice`（MIX 底形/键面 + 抹除）、`touch_key_core`（ADD 窄亮芯 /
+短亮边 / 抹键线，同一支靠旋转改朝向）、`touch_key_echo_sliver`（MIX 声纹）。C 直接复用核心既有的回波球与拖尾 shader，
+收束环引用本体 `res://BangDreamInSpire/images/vfx/whiteRing.png`（BODY）。不新增 PNG、无 Polaris 导出。
+
+**已知限制**：
+
+- 「前一张的灰影 / 回弦在 80ms 内降亮收掉」没有做成显式机制：两幕各自计时，重叠时靠 0.30s / 0.38s 的自然收尾兜住
+  （与震荡、激荡同档）。真实战斗里连续出牌的重叠尚未实测。
+- `FastMode = Instant` 下等待被跳过，A 的压键可能与命中同帧，B / C 会更密。
+- 实战原速观感（角色、敌人、背景、UI 同时在场）未验收；当前只有单场景与合成舞台录像。
+
 ## 13. 角色视觉动画时间线（`visuals_anim`）
 
 ### 13.1 分工
