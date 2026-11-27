@@ -55,6 +55,9 @@ public static class BangDreamPreloadManager
         "res://BangDreamInSpire/scenes/vfx/oscillation_hit_vfx.tscn",
         "res://BangDreamInSpire/scenes/vfx/surge_wave_vfx.tscn",
         "res://BangDreamInSpire/scenes/vfx/surge_hit_vfx.tscn",
+        "res://BangDreamInSpire/scenes/vfx/touch_key_shadowless_cast_vfx.tscn",
+        "res://BangDreamInSpire/scenes/vfx/touch_key_shadowless_hit_vfx.tscn",
+        "res://BangDreamInSpire/scenes/vfx/touch_key_shadowless_echo_vfx.tscn",
         "res://BangDreamInSpire/images/sceneui/music_reward.png",
         // 冻结与分组激活贴图随 run 预载。
         "res://BangDreamInSpire/images/vfx/flying_music_note/glow_soft.png",
