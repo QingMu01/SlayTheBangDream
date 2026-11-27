@@ -81,3 +81,9 @@ public bool Play
 ## 5. `_Process` 驱动的特效
 
 `MusicWaveVfx`、`MusicEqualizerVfx`、`MusicNoteFlyingVfx`、`NLingeredOrbitVfx` 把逐帧推进与「是否允许继续播放」判断分开：编辑器里因未启动播放而静止，F6/游戏内正常推进。用 `ShouldContinuePlayback(this)` 做守卫，而不是自行判断环境。
+
+**但舞台场景里这个守卫恒为 false**：`ShouldContinuePlayback` = 「是本场景根」或「战斗进行中」，而舞台
+（把角色占位块 + 特效实例摆在一起的合成场景）既不是场景根、也没有战斗，于是自驱动预览会在第一帧被判定
+「不许播」，还可能顺手自我销毁，录出来是空的。要让特效在舞台里自播，就把**自己的预览入口**作为额外许可：
+入口（`BeginPreview`）设一个标志，`_Process` 的守卫写成 `if (!_previewFlag && !ShouldContinuePlayback(this)) ...`。
+游戏内该标志永远不会被设置，行为不变。

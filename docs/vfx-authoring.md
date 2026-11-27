@@ -274,3 +274,13 @@ TriggerAnim("Attack")`（普通模式等于角色 `AttackAnimDelay`，本项目 
 "攻击者 VFX 创建 → 命中毒钩子"的真实间隔 = 动画等待 + 逐击等待。想让波前抵达与伤害同一帧，
 `TravelSeconds` 必须按这两段之和算（见 `SurgeWaveVfx.AttackAnimWait`），只对逐击等待会提前 0.15s 到达。
 
+**十五、程序化多边形在参数两端会退化成零面积，`DrawColoredPolygon` 直接不画。** 用采样多边形画
+「按比例照亮 / 扇形 / 遮罩」这类形状时（月相、进度环、渐显扇面），参数走到 0 或满值时首尾两条边界会重合，
+引擎只报 `Invalid polygon data, triangulation failed`（一行、不指位置），该层整帧消失。两条一起做：
+① 把端值 clamp 在极值内侧（如终止线半轴 `a ∈ [−0.998R, R]`）；② 按**面积比例**提前跳过该 pass
+（黑暗面上的淡层最先命中），不要指望三角形数为 0 时它自己忽略。
+
+**十六、`DrawSetTransform` 缩放的是后续所有绘制，忘了复位会波及下一层。** 画压扁的地面反光、
+椭圆光斑时用 `DrawSetTransform(offset, rot, Vector2(1, 0.26))` 很方便，但它一直有效到本次 `_Draw`
+结束或下一次 `DrawSetTransform`；漏写复位后，后面每一层都被按 0.26 压扁，且画面上看起来只是「位置不对」。
+
