@@ -280,3 +280,27 @@ TriggerAnim("Attack")`（普通模式等于角色 `AttackAnimDelay`，本项目 
 「节点该消失了还挂在画面上」）。需要 alpha 时在 shader 里加 `instance uniform float alpha`，脚本用
 `SetInstanceShaderParameter("alpha", ...)` 驱动（参考 `touch_key_slice.gdshader`；震荡各层用 `intensity` 是同一套做法）。
 只有不覆写 `COLOR` 的层——例如带 `CanvasItemMaterial` 的 `Sprite2D`——才继续用 `modulate`。
+
+**十六、程序化多边形在参数两端会退化成零面积，`DrawColoredPolygon` 直接不画。** 用采样多边形画
+「按比例照亮 / 扇形 / 遮罩」这类形状时（月相、进度环、渐显扇面），参数走到 0 或满值时首尾两条边界会重合，
+引擎只报 `Invalid polygon data, triangulation failed`（一行、不指位置），该层整帧消失。两条一起做：
+① 把端值 clamp 在极值内侧（如终止线半轴 `a ∈ [−0.998R, R]`）；② 按**面积比例**提前跳过该 pass
+（黑暗面上的淡层最先命中），不要指望三角形数为 0 时它自己忽略。
+
+**十七、`DrawSetTransform` 缩放的是后续所有绘制，忘了复位会波及下一层。** 画压扁的地面反光、
+椭圆光斑时用 `DrawSetTransform(offset, rot, Vector2(1, 0.26))` 很方便，但它一直有效到本次 `_Draw`
+结束或下一次 `DrawSetTransform`；漏写复位后，后面每一层都被按 0.26 压扁，且画面上看起来只是「位置不对」。
+
+**十八、shader 里不能重定义 `TAU` / `PI` / `E`。** 它们是 Godot 着色器的内置常量，写 `const float TAU = 6.2831853;`
+只会得到一行 `SHADER ERROR: Redefinition of 'TAU'` 与「整支材质不渲染」——而且报错里不带场景/节点名，
+排查时要按「哪支 shader 不显示」去逐个 grep。直接用内置常量，别为省事复制粘贴。
+
+**十九、shader 层的 `ColorRect` 必须 `mouse_filter = 2`（IGNORE）。** 默认 `STOP` 会吃掉鼠标事件：
+常驻特效盖在角色/卡面上时，点击与悬停会全部失效，表现为「卡牌点不动」而不是特效报错。
+用 `ColorRect` 拼特效层时，顺手把整棵子树的 `mouse_filter` 都设成 IGNORE。
+
+**二十、同一份 `ShaderMaterial` 被多个实例共用时，普通 `uniform` 会互相串值。** 想让每个实例有自己的
+尺寸/颜色参数，子资源要标 `resource_local_to_scene = true`（每个场景实例一份），或者干脆只用
+`instance uniform` + `SetInstanceShaderParameter` 逐实例写。前者适合「每实例一次」的常量（画布尺寸、半径），
+后者适合逐帧变化的量（进度、亮度）。
+
