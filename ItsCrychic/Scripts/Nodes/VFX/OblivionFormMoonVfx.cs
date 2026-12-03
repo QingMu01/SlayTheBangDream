@@ -32,11 +32,11 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     private const float AnchorXOfBounds = 0.13f;
 
     /// <summary>
-    /// 月心落在命中框上缘往里 0.86 个月轮半径处（与 <c>NCreature.GetTopOfHitbox()</c> 同一口径）。
+    /// 月心比命中框上缘再高 0.37 个月轮半径，即月面下缘压在头顶线上（与 <c>NCreature.GetTopOfHitbox()</c> 同口径）。
     /// 高度不能用包围盒百分比：Bounds 是各皮肤按自身轮廓手摆的，比例会把不同体型的角色推到躯干里，
     /// 而这张牌可能经游戏事件落到任何角色身上。
     /// </summary>
-    private const float AnchorDropFromTop = 0.86f;
+    private const float AnchorRiseFromTop = 0.37f;
 
     /// <summary>月轮画布边长 / 半径：留出外辉光与三重薄月缘的位置。</summary>
     private const float MoonQuadFactor = 5.2f;
@@ -323,7 +323,7 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         ApplyGeometry(radius);
         var anchor = new Vector2(
             origin.X + size.X * AnchorXOfBounds,
-            origin.Y + radius * AnchorDropFromTop);
+            origin.Y - radius * AnchorRiseFromTop);
         Position = anchor;
         _groundOffset = -anchor.Y;
     }
