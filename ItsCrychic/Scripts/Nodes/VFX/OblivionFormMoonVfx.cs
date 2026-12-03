@@ -28,9 +28,12 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     /// <summary>月轮半径占生物包围盒高度的比例（祥子包围盒 300 → 35 px，即设计书的 70 px 直径）。</summary>
     private const float RadiusOfBounds = 0.1167f;
 
-    /// <summary>月轮中心在包围盒内的相对位置：肩后上方，避开头部轮廓。</summary>
+    /// <summary>
+    /// 月轮中心在包围盒内的相对位置：肩后上方，避开头部轮廓。
+    /// Y 取 0.10 而非 0.22——后者月面右半落在长发后面，实机只露出一弯。
+    /// </summary>
     private const float AnchorXOfBounds = 0.13f;
-    private const float AnchorYOfBounds = 0.22f;
+    private const float AnchorYOfBounds = 0.10f;
 
     /// <summary>月轮画布边长 / 半径：留出外辉光与三重薄月缘的位置。</summary>
     private const float MoonQuadFactor = 5.2f;
