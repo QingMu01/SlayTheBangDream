@@ -274,3 +274,9 @@ TriggerAnim("Attack")`（普通模式等于角色 `AttackAnimDelay`，本项目 
 "攻击者 VFX 创建 → 命中毒钩子"的真实间隔 = 动画等待 + 逐击等待。想让波前抵达与伤害同一帧，
 `TravelSeconds` 必须按这两段之和算（见 `SurgeWaveVfx.AttackAnimWait`），只对逐击等待会提前 0.15s 到达。
 
+**十五、自定义 canvas_item shader 里覆写 `COLOR` 会让 `modulate` 失效。** 2D 片元里 `COLOR` 的初值已经含
+「顶点色 × `modulate` × 纹理色」，直接 `COLOR = vec4(...)` 会把它整条覆盖掉：之后写
+`node.Modulate = new Color(1,1,1,alpha)` 看起来**完全没生效**（不报错、不警告；症状是「淡入淡出突然跳变」或
+「节点该消失了还挂在画面上」）。需要 alpha 时在 shader 里加 `instance uniform float alpha`，脚本用
+`SetInstanceShaderParameter("alpha", ...)` 驱动（参考 `touch_key_slice.gdshader`；震荡各层用 `intensity` 是同一套做法）。
+只有不覆写 `COLOR` 的层——例如带 `CanvasItemMaterial` 的 `Sprite2D`——才继续用 `modulate`。
