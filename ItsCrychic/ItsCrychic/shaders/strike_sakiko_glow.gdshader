@@ -1,9 +1,9 @@
 shader_type canvas_item;
 render_mode blend_add;
 
-// 用原图亮度重建蓝紫辉光；不能改用 CanvasItemMaterial(ADD) + 紫色 modulate，
+// 用原图亮度重建祥子蓝辉光；不能改用 CanvasItemMaterial(ADD) + 紫色 modulate，
 // 否则乘法染色会在线性 2D 混合中把粉色边压成偏红的灰紫。
-uniform vec3 glow_color : source_color = vec3(0.541176, 0.498039, 0.815686);
+uniform vec3 glow_color : source_color = vec3(0.467, 0.6, 0.8);
 uniform float intensity : hint_range(0.5, 2.5) = 1.2;
 
 void fragment() {

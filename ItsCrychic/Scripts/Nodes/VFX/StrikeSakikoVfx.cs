@@ -7,7 +7,7 @@ using MegaCrit.Sts2.Core.TestSupport;
 
 namespace ItsCrychic.Scripts.Nodes.VFX;
 
-/// <summary>白芯蓝紫边斩击与星辉，纯表现，不参与结算。</summary>
+/// <summary>白芯祥子蓝边斩击、切口线与刃尖冷光，纯表现，不参与结算。</summary>
 [Tool]
 public partial class StrikeSakikoVfx : Node2D
 {
@@ -27,10 +27,13 @@ public partial class StrikeSakikoVfx : Node2D
     private const float GlowFadeStart = 0.267f;
     private const float GlowScaleGrowth = 1.07f;
 
+    /// <summary>切口线只活到刀身出现的那一帧：再长就不是「切」而是第二道斩击。</summary>
+    private const float CutLineDuration = 0.07f;
+
     private const float BigStarStart = 0.067f;
     private const float BigStarRiseTime = 0.013f;
-    private const float BigStarHoldEnd = 0.130f;
-    private const float BigStarEnd = 0.240f;
+    private const float BigStarHoldEnd = 0.150f;
+    private const float BigStarEnd = 0.280f;
     private const float BigStarPopScale = 0.58f;
 
     private const float SmallStarStart = 0.072f;
@@ -40,21 +43,21 @@ public partial class StrikeSakikoVfx : Node2D
     /// <summary>入树后才应用创建时的世界坐标。</summary>
     private Vector2 _spawnWorld;
 
-    /// <summary>星尘角度与距离，顺序对应 SmallStar0..5。</summary>
+    /// <summary>星尘角度与距离，顺序对应 SmallStar0..1：顺着刃尖方向甩出，不四散。</summary>
     private static readonly (float AngleDegrees, float Distance)[] SmallStarConfigs =
     [
-        (-150f, 118f),
-        (-100f, 142f),
-        (-45f, 128f),
-        (15f, 150f),
-        (70f, 136f),
-        (135f, 144f),
+        (-45f, 176f),
+        (-45f, 138f),
     ];
 
     private Sprite2D _glow = null!;
     private Sprite2D _slash = null!;
     private Sprite2D _bigStar = null!;
+    private Line2D _cutLine = null!;
     private Sprite2D[] _smallStars = [];
+
+    /// <summary>本体贴图缺失时不播：静默空白比报错更难查。</summary>
+    private bool _playable = true;
 
     /// <summary>运行时加载的本体斩击帧。</summary>
     [Export] private Texture2D[] _frames = [];
@@ -73,7 +76,7 @@ public partial class StrikeSakikoVfx : Node2D
     private Vector2[] _smallStarBaseScales = [];
     private Color[] _smallStarBaseColors = [];
     private float _rootBaseRotation;
-    private float _randomRotationMaxDegrees = 25f;
+    private float _randomRotationMaxDegrees = 12.5f;
 
     private Tween? _tween;
 
@@ -119,19 +122,15 @@ public partial class StrikeSakikoVfx : Node2D
 
     public override void _Ready()
     {
-        GlobalPosition = _spawnWorld;
         _glow = GetNode<Sprite2D>("Glow");
         _slash = GetNode<Sprite2D>("Slash");
         _bigStar = GetNode<Sprite2D>("BigStar");
+        _cutLine = GetNode<Line2D>("CutLine");
 
         _smallStars =
         [
             GetNode<Sprite2D>("Stars/SmallStar0"),
             GetNode<Sprite2D>("Stars/SmallStar1"),
-            GetNode<Sprite2D>("Stars/SmallStar2"),
-            GetNode<Sprite2D>("Stars/SmallStar3"),
-            GetNode<Sprite2D>("Stars/SmallStar4"),
-            GetNode<Sprite2D>("Stars/SmallStar5"),
         ];
 
         EnsureDefaultTextures();
@@ -145,10 +144,7 @@ public partial class StrikeSakikoVfx : Node2D
         _smallStarBaseScales = _smallStars.Select(star => star.Scale).ToArray();
         _smallStarBaseColors = _smallStars.Select(star => star.Modulate).ToArray();
 
-        if (_frames.Length != SlashFrameCount)
-            GD.PushError($"[StrikeSakikoVfx] Frames 应为 {SlashFrameCount} 张，实际 {_frames.Length} 张。");
-
-        if (VfxPreviewSupport.AutoPlayOnReady)
+        if (VfxPreviewSupport.AutoPlayOnReady && _playable)
             Replay();
     }
 
@@ -157,7 +153,7 @@ public partial class StrikeSakikoVfx : Node2D
     /// </summary>
     private void EnsureDefaultTextures()
     {
-        if (_frames.Length != SlashFrameCount)
+        if (_frames.Length != SlashFrameCount || _frames.Any(frame => frame == null))
         {
             _frames = new Texture2D[SlashFrameCount];
             for (var i = 0; i < SlashFrameCount; i++)
@@ -174,18 +170,37 @@ public partial class StrikeSakikoVfx : Node2D
         {
             smallStar.Texture ??= BangDreamPreloadManager.GetTexture2D(SmallStarTexturePath);
         }
+
+        // 长度检查挡不住「4 个 null」：本体资源没同步时这里必须显式报出来。
+        if (_frames.Any(frame => frame == null) || _bigStar.Texture == null
+            || _smallStars.Any(star => star.Texture == null))
+        {
+            _playable = false;
+            GD.PushError(
+                "[StrikeSakikoVfx] 本体贴图缺失，跳过播放；ItsCrychic 单独预览需先同步本体资源。");
+        }
     }
 
     public void Replay()
     {
+        if (!_playable)
+        {
+            return;
+        }
+
         _tween?.Kill();
 
         // 预览居中；游戏内位置由调用方决定。
         VfxPreviewSupport.CenterForPreview(this);
+        if (!VfxPreviewSupport.IsPreviewRun(this))
+        {
+            GlobalPosition = _spawnWorld;
+        }
 
         Rotation = _rootBaseRotation;
         if (RandomizeRotation)
-            Rotation += Mathf.DegToRad((float)GD.RandRange(0.0, RandomRotationMaxDegrees));
+            Rotation += Mathf.DegToRad(
+                (float)GD.RandRange(-RandomRotationMaxDegrees, RandomRotationMaxDegrees));
 
         HideAll();
 
@@ -202,14 +217,14 @@ public partial class StrikeSakikoVfx : Node2D
 
         ApplySlash(time, frame);
         ApplyGlow(time, frame);
+        ApplyCutLine(time);
         ApplyBigStar(time);
         ApplySmallStars(time);
     }
 
     private void ApplySlash(float time, int frame)
     {
-        if (_frames.Length == SlashFrameCount)
-            _slash.Texture = _frames[frame];
+        _slash.Texture = _frames[frame];
 
         var visible = time < SlashEnd;
         _slash.Visible = visible;
@@ -230,8 +245,7 @@ public partial class StrikeSakikoVfx : Node2D
             return;
 
         // 辉光同步主斩帧序列，避免残留固定刀影。
-        if (_frames.Length == SlashFrameCount)
-            _glow.Texture = _frames[frame];
+        _glow.Texture = _frames[frame];
 
         var rise = Mathf.Clamp((time - GlowStart) / GlowRiseTime, 0f, 1f);
         var fade = time <= GlowFadeStart
@@ -242,6 +256,16 @@ public partial class StrikeSakikoVfx : Node2D
         _glow.Modulate = new Color(_glowBaseColor.R, _glowBaseColor.G, _glowBaseColor.B, alpha);
         var span = Mathf.Clamp((time - GlowStart) / (LifeTime - GlowStart), 0f, 1f);
         _glow.Scale = _glowBaseScale * Mathf.Lerp(1f, GlowScaleGrowth, EaseOutCubic(span));
+    }
+
+    private void ApplyCutLine(float time)
+    {
+        var visible = time < CutLineDuration;
+        _cutLine.Visible = visible;
+        if (!visible)
+            return;
+
+        _cutLine.Modulate = new Color(1f, 1f, 1f, 1f - Mathf.Clamp(time / CutLineDuration, 0f, 1f));
     }
 
     private void ApplyBigStar(float time)
@@ -298,6 +322,7 @@ public partial class StrikeSakikoVfx : Node2D
     {
         _glow.Visible = false;
         _slash.Visible = false;
+        _cutLine.Visible = false;
         _bigStar.Visible = false;
         foreach (var star in _smallStars)
             star.Visible = false;

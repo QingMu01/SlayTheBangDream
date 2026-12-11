@@ -51,6 +51,17 @@ public static class ItsCrychic
         // 角色专属资源由内容模组注册，核心预载表不引用具体角色资源。
         BangDreamPreloadManager.AddCustomCombatAsset("sakiko_strike_vfx",
             "res://ItsCrychic/scenes/vfx/strike_sakiko_vfx.tscn");
+        // 打击的 6 张本体贴图随战斗预载，避免首次命中在主线程同步加载。
+        for (var i = 0; i < 4; i++)
+        {
+            BangDreamPreloadManager.AddCustomCombatAsset($"sakiko_strike_slash_{i}",
+                $"res://images/vfx/vfx_attack_slash/vfx_attack_slash_0{i}.png");
+        }
+
+        BangDreamPreloadManager.AddCustomCombatAsset("sakiko_strike_big_star",
+            "res://images/packed/vfx/generic/sparkle.png");
+        BangDreamPreloadManager.AddCustomCombatAsset("sakiko_strike_small_star",
+            "res://images/packed/vfx/generic/sparkle_2.png");
         BangDreamPreloadManager.AddCustomCombatAsset("sakiko_card_trail",
             "res://BangDreamInSpire/scenes/vfx/card_trail.tscn");
         BangDreamPreloadManager.AddCustomCombatAsset("sakiko_lingered_energy_small",
