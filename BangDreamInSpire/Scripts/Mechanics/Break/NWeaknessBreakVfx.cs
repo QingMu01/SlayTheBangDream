@@ -23,27 +23,47 @@ public sealed partial class NWeaknessBreakVfx : Control
     private const string ShatterTexturePath =
         "res://images/vfx/vfx_rock_shatter/vfx_rock_shatter_shine_01.png";
 
-    private const float StripHeight = 20f;
-    private const float BadgeRadius = 6.5f;
-    private const float BadgeSpacing = 24f;
+    /// <summary>本体放射尖刺：击破瞬间「碎」的读法。</summary>
+    private const string StreakTexturePath =
+        "res://images/vfx/common/common_outward_streaks.png";
+
+    private const float StripHeight = 24f;
+    private const float BadgeRadius = 9f;
+    private const float BadgeSpacing = 30f;
     private const float StackCrackAlpha = 0.45f;
-    private const float BrokenHoldMin = 0.22f;
-    private const float BrokenHoldMax = 0.34f;
+    /// <summary>叠到 3 层时裂纹交汇成「将碎未碎」的网，亮度随之抬一档。</summary>
+    private const float StackCrackAlphaFull = 0.7f;
+    private const float CrackWidth = 3.5f;
+    private const float CrackTipWidth = 1.6f;
+    private const float CrackMaxLength = 90f;
+    private const float CrackLengthRatio = 0.6f;
+    private const float CrackGrowDuration = 0.12f;
+    private const float BrokenHoldMin = 0.18f;
+    private const float BrokenHoldMax = 0.42f;
     private const float BrokenEnterAlpha = 0.75f;
     private const float BrokenEnterDuration = 0.105f;
+    /// <summary>入场与保持之间的过渡：缺了它碎裂图会在入场末帧硬跳到保持值。</summary>
+    private const float BrokenSettleDuration = 0.12f;
     private const float ShatterDuration = 0.135f;
-    private const float ShatterStartSize = 230f;
-    private const float ShatterEndSize = 260f;
+    private const float StreakDuration = 0.20f;
+    private const float StreakSizeRatio = 1.3f;
     private const float CrackMinSize = 180f;
     private const float CrackMaxSize = 320f;
     private const float FadeOutDuration = 0.35f;
     private const float PulseAngularSpeed = 5.2f;
-    private const int StackCrackPointCount = 4;
+    private const float PipBeatOffsetSeconds = 0.15f;
+    private const int StackCrackPointCount = 6;
+
+    /// <summary>一次性段的总时长：_Process 的 animating 判据与之一致。</summary>
+    private static readonly float OneShotDuration =
+        Mathf.Max(BrokenEnterDuration + ShatterDuration, StreakDuration);
 
     private static readonly Color NormalOutline = new("#102434");
     private static readonly Color NormalBody = new("#8fd4ff");
     private static readonly Color NormalCore = new("#f2fbff");
     private static readonly Color CrackLine = new("#eaf9ff");
+    /// <summary>裂纹暗底：纯亮线落在浅色敌人身上会发虚。</summary>
+    private static readonly Color CrackShadow = new("#0d1b2a");
     private static readonly Color BrokenOutline = new("#2a0b12");
     private static readonly Color BrokenBody = new("#ff5a6e");
     private static readonly Color BrokenCore = new("#ffe0a6");
@@ -54,8 +74,10 @@ public sealed partial class NWeaknessBreakVfx : Control
     private Tween? _fadeTween;
     private Texture2D? _crackTexture;
     private Texture2D? _shatterTexture;
+    private Texture2D? _streakTexture;
     private Sprite2D? _crackSprite;
     private Sprite2D? _shatterSprite;
+    private Sprite2D? _streakSprite;
     private int _stacks;
     private bool _broken;
     private bool _fading;
@@ -140,10 +162,18 @@ public sealed partial class NWeaknessBreakVfx : Control
             : BangDreamPreloadManager.GetTexture2D(CrackTexturePath);
         _shatterTexture = _previewMode ? GD.Load<Texture2D>(ShatterTexturePath)
             : BangDreamPreloadManager.GetTexture2D(ShatterTexturePath);
+        _streakTexture = _previewMode ? GD.Load<Texture2D>(StreakTexturePath)
+            : BangDreamPreloadManager.GetTexture2D(StreakTexturePath);
 
         // 黑底碎裂图使用加法混合。
         _crackSprite = CreateAdditiveSprite("CrackOverlay", _crackTexture);
         _shatterSprite = CreateAdditiveSprite("ShatterFlash", _shatterTexture);
+        _streakSprite = CreateAdditiveSprite("BreakStreaks", _streakTexture);
+        // 裂纹网顶端会伸进条带，压在层数点之上会把菱形洗白。
+        if (_crackSprite != null)
+        {
+            _crackSprite.ShowBehindParent = true;
+        }
 
         MouseEntered += OnMouseEntered;
         MouseExited += OnMouseExited;
@@ -176,6 +206,7 @@ public sealed partial class NWeaknessBreakVfx : Control
             // 非弱点击破不显示整块碎裂图。
             if (_crackSprite != null) _crackSprite.Visible = false;
             if (_shatterSprite != null) _shatterSprite.Visible = false;
+            if (_streakSprite != null) _streakSprite.Visible = false;
             return;
         }
 
@@ -185,20 +216,22 @@ public sealed partial class NWeaknessBreakVfx : Control
         if (_crackSprite?.Texture is { } crackTexture)
         {
             float alpha;
+            var scale = 1f;
             if (_enterElapsed < BrokenEnterDuration)
             {
                 var t = Mathf.Clamp(_enterElapsed / BrokenEnterDuration, 0f, 1f);
                 alpha = Mathf.Lerp(0f, BrokenEnterAlpha, 1f - Mathf.Pow(1f - t, 3f));
+                scale = Mathf.Lerp(0.85f, 1.05f, t);
             }
             else
             {
                 var pulse = 0.5f + 0.5f * Mathf.Sin(_pulsePhase);
-                alpha = Mathf.Lerp(BrokenHoldMin, BrokenHoldMax, pulse);
+                var settle = Mathf.Clamp(
+                    (_enterElapsed - BrokenEnterDuration) / BrokenSettleDuration, 0f, 1f);
+                alpha = Mathf.Lerp(
+                    BrokenEnterAlpha, Mathf.Lerp(BrokenHoldMin, BrokenHoldMax, pulse), settle);
+                scale = Mathf.Lerp(1.05f, 1f, settle);
             }
-
-            var scale = _enterElapsed < BrokenEnterDuration
-                ? Mathf.Lerp(0.85f, 1.05f, Mathf.Clamp(_enterElapsed / BrokenEnterDuration, 0f, 1f))
-                : 1f;
 
             _crackSprite.Position = bodyCenter;
             _crackSprite.Scale = Vector2.One * (crackSize * scale / Mathf.Max(crackTexture.GetWidth(), 1f));
@@ -213,11 +246,26 @@ public sealed partial class NWeaknessBreakVfx : Control
             if (active)
             {
                 var t = Mathf.Clamp(_enterElapsed / ShatterDuration, 0f, 1f);
-                var size = Mathf.Lerp(ShatterStartSize, ShatterEndSize, t);
+                var size = crackSize * Mathf.Lerp(0.85f, 1f, t);
                 _shatterSprite.Position = bodyCenter;
                 _shatterSprite.Scale = Vector2.One * (size / Mathf.Max(shatterTexture.GetWidth(), 1f));
                 _shatterSprite.Rotation = Mathf.DegToRad(10f * t);
                 _shatterSprite.Modulate = new Color(1f, 0.62f, 0.68f, 0.9f * (1f - t));
+            }
+        }
+
+        if (_streakSprite?.Texture is { } streakTexture)
+        {
+            var active = _enterElapsed < StreakDuration;
+            _streakSprite.Visible = active;
+            if (active)
+            {
+                var t = Mathf.Clamp(_enterElapsed / StreakDuration, 0f, 1f);
+                var ease = 1f - Mathf.Pow(1f - t, 3f);
+                var size = crackSize * StreakSizeRatio * Mathf.Lerp(0.78f, 1f, ease);
+                _streakSprite.Position = bodyCenter;
+                _streakSprite.Scale = Vector2.One * (size / Mathf.Max(streakTexture.GetWidth(), 1f));
+                _streakSprite.Modulate = new Color(1f, 0.86f, 0.9f, 0.8f * (1f - t) * (1f - t));
             }
         }
     }
@@ -236,7 +284,7 @@ public sealed partial class NWeaknessBreakVfx : Control
         }
 
         // 静止时跳过重绘。
-        var animating = _broken || _previewMode || _enterElapsed < BrokenEnterDuration + ShatterDuration;
+        var animating = _broken || _previewMode || _enterElapsed < OneShotDuration;
         if (!animating)
         {
             SetProcess(false);
@@ -245,7 +293,7 @@ public sealed partial class NWeaknessBreakVfx : Control
         }
 
         // 预览也推进一次性计时与脉冲。
-        if (_enterElapsed < BrokenEnterDuration + ShatterDuration)
+        if (_enterElapsed < OneShotDuration)
         {
             _enterElapsed += (float)delta;
         }
@@ -268,15 +316,17 @@ public sealed partial class NWeaknessBreakVfx : Control
     public void Refresh(int stacks, bool broken)
     {
         var enteringBreak = broken && !_broken;
-        var stacksChanged = Mathf.Clamp(stacks, 0, BreakConst.MaxStacks) != _stacks;
-        _stacks = Mathf.Clamp(stacks, 0, BreakConst.MaxStacks);
+        var clamped = Mathf.Clamp(stacks, 0, BreakConst.MaxStacks);
+        var stackedUp = clamped > _stacks;
+        _stacks = clamped;
         _broken = broken;
         _fading = false;
         KillFadeTween();
         Modulate = Colors.White;
         Visible = true;
 
-        if (enteringBreak || stacksChanged)
+        // 只有叠层才重放裂纹生长；减层不该让剩下的裂纹再长一遍。
+        if (enteringBreak || stackedUp)
         {
             _enterElapsed = 0f;
         }
@@ -462,16 +512,25 @@ public sealed partial class NWeaknessBreakVfx : Control
         var body = _broken ? BrokenBody : NormalBody;
         var core = _broken ? BrokenCore : NormalCore;
         var outline = _broken ? BrokenOutline : NormalOutline;
-        // 层数变化时 0.12s 的 pop：进入弱点击破时用同一条曲线放大
-        var pop = _enterElapsed < 0.12f
-            ? 1f + 0.25f * Mathf.Sin(Mathf.Clamp(_enterElapsed / 0.12f, 0f, 1f) * Mathf.Pi)
-            : 1f;
 
         for (var i = 0; i < count; i++)
         {
+            var pop = 1f;
+            if (_enterElapsed < CrackGrowDuration)
+            {
+                // 叠层 / 进入击破时 0.12s 的 pop。
+                pop += 0.25f * Mathf.Sin(Mathf.Clamp(_enterElapsed / CrackGrowDuration, 0f, 1f) * Mathf.Pi);
+            }
+            else if (_broken)
+            {
+                // 击破常驻：四枚菱形依次心跳，把「处于击破」与静态贴花区分开。
+                var beat = Mathf.Sin(_pulsePhase - i * PipBeatOffsetSeconds * PulseAngularSpeed);
+                pop += 0.16f * Mathf.Pow(Mathf.Max(beat, 0f), 6f);
+            }
+
             var offset = (i - (count - 1) * 0.5f) * BadgeSpacing;
             var center = new Vector2(centerX + offset, centerY);
-            DrawColoredPolygon(Diamond(center, (BadgeRadius + 2f) * pop), outline);
+            DrawColoredPolygon(Diamond(center, (BadgeRadius + 2.5f) * pop), outline);
             DrawColoredPolygon(Diamond(center, (BadgeRadius + 0.5f) * pop), body);
             DrawCircle(center, BadgeRadius * 0.45f * pop, core);
         }
@@ -483,6 +542,14 @@ public sealed partial class NWeaknessBreakVfx : Control
         var bodyTop = Size.Y + 2f;
         var bodyCenterX = Size.X * 0.5f;
         var count = Mathf.Clamp(_stacks, 1, BreakConst.MaxStacks);
+        var length = Mathf.Min(CrackMaxLength, _hitboxHeight * CrackLengthRatio);
+        var alpha = Mathf.Lerp(StackCrackAlpha, StackCrackAlphaFull, (count - 1) / 2f);
+        // 新叠层时裂纹从破绽点往身体里爬一遍，而不是整条瞬间出现。
+        var grow = Mathf.Clamp(_enterElapsed / CrackGrowDuration, 0f, 1f);
+        if (grow < 0.05f)
+        {
+            return;
+        }
 
         for (var stack = 0; stack < count; stack++)
         {
@@ -491,17 +558,34 @@ public sealed partial class NWeaknessBreakVfx : Control
             var points = new Vector2[StackCrackPointCount];
             for (var i = 0; i < StackCrackPointCount; i++)
             {
-                var t = (float)i / (StackCrackPointCount - 1);
-                var wobble = Mathf.Sin((seedOffset + t * 1.7f) * Mathf.Tau) * 9f;
+                var t = (float)i / (StackCrackPointCount - 1) * grow;
+                var wobble = Mathf.Sin((seedOffset + t * 2.4f) * Mathf.Tau) * 8f;
                 points[i] = new Vector2(
                     Mathf.Lerp(startX, bodyCenterX + (seedOffset - 0.5f) * 18f, t) + wobble,
-                    bodyTop + t * Mathf.Min(64f, _hitboxHeight * 0.55f));
+                    bodyTop + t * length);
             }
 
-            DrawPolyline(points, new Color(CrackLine, StackCrackAlpha), 2.8f, true);
+            // 先铺暗底再画亮线：分段收细，读成「裂进去」而不是一根白棍。
+            for (var i = 0; i < points.Length - 1; i++)
+            {
+                var width = Mathf.Lerp(CrackWidth, CrackTipWidth, (i + 0.5f) / (points.Length - 1));
+                DrawLine(points[i], points[i + 1], new Color(CrackShadow, alpha * 0.5f), width + 2.5f, true);
+            }
+
+            for (var i = 0; i < points.Length - 1; i++)
+            {
+                var width = Mathf.Lerp(CrackWidth, CrackTipWidth, (i + 0.5f) / (points.Length - 1));
+                DrawLine(points[i], points[i + 1], new Color(CrackLine, alpha), width, true);
+            }
+
             // 分叉
-            DrawPolyline([points[1], points[1] + new Vector2(10f - stack * 4f, -7f)],
-                new Color(CrackLine, StackCrackAlpha * 0.75f), 1.5f, true);
+            var branch = Mathf.Clamp((grow - 0.5f) * 2f, 0f, 1f);
+            if (branch > 0f)
+            {
+                var fork = points[2] + new Vector2(12f - stack * 4f, -6f) * branch;
+                DrawLine(points[2], fork, new Color(CrackShadow, alpha * 0.4f), 4f, true);
+                DrawLine(points[2], fork, new Color(CrackLine, alpha * 0.75f), 1.8f, true);
+            }
         }
     }
 

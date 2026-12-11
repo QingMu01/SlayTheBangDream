@@ -59,6 +59,10 @@ public static class BangDreamPreloadManager
         "res://BangDreamInSpire/scenes/vfx/touch_key_shadowless_hit_vfx.tscn",
         "res://BangDreamInSpire/scenes/vfx/touch_key_shadowless_echo_vfx.tscn",
         "res://BangDreamInSpire/images/sceneui/music_reward.png",
+        // 破绽常驻贴图随战斗预载，避免首次破绽时在主线程同步加载。
+        "res://BangDreamInSpire/images/vfx/weakness_break/weakness_break_cracks.png",
+        "res://images/vfx/vfx_rock_shatter/vfx_rock_shatter_shine_01.png",
+        "res://images/vfx/common/common_outward_streaks.png",
         // 冻结与分组激活贴图随 run 预载。
         "res://BangDreamInSpire/images/vfx/flying_music_note/glow_soft.png",
         "res://BangDreamInSpire/images/vfx/whiteRing.png",
