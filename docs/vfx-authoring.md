@@ -164,7 +164,7 @@ GODOT=$(dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:God
 
 **二、径向粒子贴图的朝向。** 贴图长轴沿局部 **Y 轴**时，要对齐径向 `offset.Angle() = φ` 需要旋转 `φ - π/2`；写成 `φ` 会让火花**切向横躺**，看起来像风车的碎片而不是飞散的拖尾。
 
-**三、`CanvasItemMaterial`（ADD）+ 紫色 `modulate` 染「烘焙了颜色」的贴图会偏红。** 2D 加法混合在线性空间做乘法，粉色边 × 蓝紫 modulate 会压出偏红的灰紫。带颜色的贴图不要用 modulate 染色，改为 shader 里用**亮度重建颜色**（`glow_color * max(r,g,b)`）再 `blend_add` 输出（参考 `res://BangDreamInSpire/shaders/strike_sakiko_glow.gdshader`）。纯白/灰阶贴图可以直接 modulate。
+**三、`CanvasItemMaterial`（ADD）+ 紫色 `modulate` 染「烘焙了颜色」的贴图会偏红。** 2D 加法混合在线性空间做乘法，粉色边 × 蓝紫 modulate 会压出偏红的灰紫。带颜色的贴图不要用 modulate 染色，改为 shader 里用**亮度重建颜色**（`glow_color * max(r,g,b)`）再 `blend_add` 输出（参考 `res://ItsCrychic/shaders/strike_sakiko_glow.gdshader`）。纯白/灰阶贴图可以直接 modulate。
 
 **四、辉光层若固定用主帧贴图，主帧消失后会留下一整块刀影。** 辉光层应跟随主层**逐帧换同一张序列帧**，或与主层同生命周期隐藏；否则录帧会看到「白刀按帧消失、紫色大刀还在」。
 
@@ -253,8 +253,12 @@ GODOT=$(dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:God
 `instance uniform` + `SetInstanceShaderParameter` 逐实例写。前者适合「每实例一次」的常量（画布尺寸、半径），
 后者适合逐帧变化的量（进度、亮度）。
 
-
 **二十一、把世界坐标转换到特效节点的局部空间。** 当舞台事件设置了 `scale` 或后景图层跟随镜头缩放时，
 直接把两个世界点之差写入子节点的 `Position` 会再次缩放这段距离。参考激荡的传播和回波，配置时保存世界落点，
 入树并设置根节点的 `GlobalPosition` 后，在 `Replay()` 中通过 `ToLocal` 求出子节点的终点。
 验收时改变图层缩放，核对波前、命中点和余音回收位置。
+
+**二十二、`Line2D` 的 `gradient` 按顶点采样，不按像素。** 渐变只在折线的各个顶点处取色，顶点之间做插值：
+两端顶点透明、中段不透明的渐变配一条只有两个顶点的线，整条线会**完全不可见**（不报错、不警告，录帧里
+就是「这层根本没画」）。要两端收淡就把线拆成多个顶点，渐变 `offsets` 与顶点沿长度的比例对齐
+（如顶点落在 0 / 0.2 / 0.5 / 0.8 / 1，offsets 也写这五个值）。
