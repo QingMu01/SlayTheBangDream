@@ -1,7 +1,7 @@
 shader_type canvas_item;
 
 // 遗忘形态的月轮：分瓣圆盘 + 月面质感（月海 / 环形山）+ 软终止线 + 月缘与冷光。
-// 观感语义见 docs/oblivion-form-vfx-design.md；层结构与参数口径见 docs/mechanic-authoring.md 12.5。
+// 观感语义见 docs/oblivion-form-vfx-design.md；层结构与参数口径见 docs/mechanic-authoring.md 12.6。
 
 // 照亮比例 0（朔）..1（满）：决定终止线椭圆的半轴。
 instance uniform float phase = 0.0;
@@ -24,7 +24,7 @@ instance uniform float time = 0.0;
 uniform vec2 quad_size = vec2(150.0, 150.0);
 uniform float radius_px = 35.0;
 
-uniform vec4 plate_color : source_color = vec4(0.075, 0.02, 0.067, 1.0);
+uniform vec4 plate_color : source_color = vec4(0.043, 0.071, 0.188, 1.0);
 uniform vec4 face_color : source_color = vec4(0.702, 0.949, 0.992, 1.0);
 uniform vec4 maria_color : source_color = vec4(0.36, 0.55, 0.66, 1.0);
 uniform vec4 crimson_color : source_color = vec4(0.69, 0.094, 0.612, 1.0);
@@ -32,6 +32,12 @@ uniform vec4 trigger_color : source_color = vec4(0.91, 0.53, 0.87, 1.0);
 
 // TAU / PI 是内置常量，不要重定义。
 const float SEAM_ANGLES[3] = { -2.18, -0.92, 0.48 };
+// 暗面星点位置（以月轮半径为单位）：只落在左侧暗面，不与终止线抢读。
+const vec2 STAR_POS[4] = { vec2(-0.42, -0.38), vec2(-0.18, 0.46), vec2(-0.66, 0.10), vec2(-0.34, -0.70) };
+// 三道主光都朝亮面一侧（左）洒出：写死而不是按格子取哈希，只有三格时哈希会把某一道随机抽掉。
+const float BEAM_ANGLES[3] = { -2.60, 3.00, 2.30 };
+const float BEAM_LENGTHS[3] = { 1.10, 0.78, 0.56 };
+const float BEAM_WIDTHS[3] = { 0.085, 0.070, 0.058 };
 
 float hash12(vec2 p)
 {
@@ -81,7 +87,7 @@ vec3 SurfaceColor(vec2 sp, float rn)
 	lit += face_color.rgb * rim * 0.22;
 
 	// 球面感：靠月缘压暗，只在最外侧留一道亮边，避免读成平贴纸。
-	lit *= mix(0.50, 1.06, smoothstep(1.0, 0.58, rn));
+	lit *= mix(0.50, 1.06, 1.0 - smoothstep(0.58, 1.0, rn));
 	lit += face_color.rgb * exp(-pow((rn - 0.955) / 0.045, 2.0)) * 0.26;
 	return lit;
 }
@@ -100,10 +106,17 @@ void fragment()
 	float a = 1.0 - 2.0 * phase;
 	float yn = clamp(p.y / radius, -1.0, 1.0);
 	float terminator = -a * radius * sqrt(max(0.0, 1.0 - yn * yn));
-	float lit = smoothstep(terminator + 1.7, terminator - 1.7, p.x);
+	float lit = 1.0 - smoothstep(terminator - 1.7, terminator + 1.7, p.x);
 
 	// ---- 月盘 ----
 	vec3 plate = plate_color.rgb * mix(0.62, 1.10, smoothstep(0.10, 1.0, rn));
+	// 暗面星点：朔月时月轮仍是一块可辨的深蓝盘，而不是一个黑洞。
+	float stars = 0.0;
+	for (int i = 0; i < 4; i++) {
+		float sd = length(p / radius - STAR_POS[i]);
+		stars += exp(-pow(sd / 0.036, 2.0)) * (0.60 + 0.40 * sin(time * 1.3 + float(i) * 2.1));
+	}
+	plate += face_color.rgb * stars * 0.42;
 	vec3 surface = SurfaceColor(p / radius, rn);
 	vec3 inner = mix(plate, surface, lit);
 
@@ -121,12 +134,12 @@ void fragment()
 		float along = dot(rel, dir);
 		float across = abs(dot(rel, vec2(-dir.y, dir.x)));
 		float curved = across + sin(clamp(along / radius, 0.0, 1.0) * 3.14159) * radius * 0.045;
-		seam += smoothstep(1.15, 0.15, curved) * smoothstep(0.16, 0.30, along / radius)
+		seam += (1.0 - smoothstep(0.15, 1.15, curved)) * smoothstep(0.16, 0.30, along / radius)
 			* (1.0 - smoothstep(0.88, 0.99, along / radius));
 	}
 	vec2 arc_rel = p - seam_origin;
 	float arc_angle = atan(arc_rel.y, arc_rel.x);
-	float arc = smoothstep(1.0, 0.2, abs(length(arc_rel) - radius * 0.56))
+	float arc = (1.0 - smoothstep(0.2, 1.0, abs(length(arc_rel) - radius * 0.56)))
 		* smoothstep(0.25, 0.55, cos(arc_angle + 1.0));
 	seam += arc * 0.45;
 	float seam_alpha = (0.22 + 0.42 * seam_glow) * (0.25 + 0.75 * clamp(phase, 0.0, 1.0));
@@ -157,31 +170,28 @@ void fragment()
 
 	// 日冕：贴着月缘的一道亮环，让轮廓「在发光」而不是「被描了边」。
 	float corona = exp(-outside / (radius * 0.055)) * (1.0 - disc);
-	halo_intensity += corona * (0.34 + 0.20 * face_glow);
+	halo_intensity += corona * (0.20 + 0.12 * face_glow);
 	halo_color += face_color.rgb * corona;
 
 	// 宽辉光：近处冷青、远处偏触发浅紫，读成月光而不是一团白雾。
 	float bloom = exp(-outside / (radius * 0.34)) * (1.0 - disc);
 	vec3 bloom_color = mix(face_color.rgb, trigger_color.rgb,
 		smoothstep(0.0, radius * 1.5, outside));
-	halo_intensity += bloom * (0.14 + 0.09 * face_glow);
+	halo_intensity += bloom * (0.085 + 0.055 * face_glow);
 	halo_color += bloom_color * bloom;
 
-	// 楔形光束：外宽内窄、长度取哈希、缓慢起伏；太均齐会读成蛛网。
-	float spokes = 9.0;
-	float cell = floor((angle / TAU + 0.5) * spokes);
-	float cell_angle = (cell + 0.5) / spokes * TAU - PI;
-	float delta = abs(mod(angle - cell_angle + PI, TAU) - PI);
-	float cell_hash = hash12(vec2(cell, 3.0));
-	float beam_width = 0.022 + 0.050 * cell_hash + 0.06 * (outside / radius);
-	// 少数几束拉长成主光，其余短促，读成月光而不是均匀光芒。
-	float beam_length = (0.16 + 0.55 * cell_hash + 0.85 * pow(cell_hash, 6.0)) * radius;
-	float beam_core = exp(-pow(delta / (beam_width * 0.42), 2.0));
-	float beam = (exp(-pow(delta / beam_width, 2.0)) + beam_core * 0.65)
-		* exp(-outside / max(beam_length, 1.0));
-	beam *= 0.78 + 0.22 * sin(time * 0.85 + cell_hash * TAU);
-	beam *= (1.0 - disc) * step(0.20, cell_hash);
-	halo_intensity += beam * (0.21 + 0.18 * face_glow);
+	// 三道长度不等的主光：九道等距楔形会把月轮读成「带刺的星」。
+	float beam = 0.0;
+	for (int i = 0; i < 3; i++) {
+		float delta = abs(mod(angle - BEAM_ANGLES[i] + PI, TAU) - PI);
+		float beam_width = BEAM_WIDTHS[i] + 0.05 * (outside / radius);
+		float beam_core = exp(-pow(delta / (beam_width * 0.42), 2.0));
+		beam += (exp(-pow(delta / beam_width, 2.0)) + beam_core * 0.65)
+			* exp(-outside / (BEAM_LENGTHS[i] * radius))
+			* (0.80 + 0.20 * sin(time * 0.85 + float(i) * 2.1));
+	}
+	beam *= (1.0 - disc);
+	halo_intensity += beam * (0.14 + 0.12 * face_glow);
 	vec3 beam_color = mix(face_color.rgb, trigger_color.rgb, 0.20 + 0.45 * smoothstep(0.0, radius * 1.5, outside));
 	halo_color += beam_color * beam;
 

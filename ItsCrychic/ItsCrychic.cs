@@ -62,6 +62,9 @@ public static class ItsCrychic
             "res://images/packed/vfx/generic/sparkle.png");
         BangDreamPreloadManager.AddCustomCombatAsset("sakiko_strike_small_star",
             "res://images/packed/vfx/generic/sparkle_2.png");
+        // 遗忘形态的月轮是常驻件：首次施加时同步加载会卡在战斗中途。
+        BangDreamPreloadManager.AddCustomCombatAsset("sakiko_oblivion_moon",
+            "res://ItsCrychic/scenes/vfx/oblivion_form_moon.tscn");
         BangDreamPreloadManager.AddCustomCombatAsset("sakiko_card_trail",
             "res://BangDreamInSpire/scenes/vfx/card_trail.tscn");
         BangDreamPreloadManager.AddCustomCombatAsset("sakiko_lingered_energy_small",

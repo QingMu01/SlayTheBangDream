@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" uid="uid://ku23m5rpjdo5" path="res://Scripts/Nodes/VFX/OblivionFormMoonVfx.cs" id="1_script"]
 [ext_resource type="Shader" uid="uid://bf6igrkh24b3n" path="res://ItsCrychic/shaders/oblivion_form_moon.gdshader" id="2_moon"]
@@ -8,9 +8,9 @@
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_moon"]
 resource_local_to_scene = true
 shader = ExtResource("2_moon")
-shader_parameter/quad_size = Vector2(182, 182)
-shader_parameter/radius_px = 35.0
-shader_parameter/plate_color = Color(0.0745098, 0.0196078, 0.0666667, 1)
+shader_parameter/quad_size = Vector2(296, 296)
+shader_parameter/radius_px = 57.0
+shader_parameter/plate_color = Color(0.0431373, 0.0705882, 0.188235, 1)
 shader_parameter/face_color = Color(0.701961, 0.949020, 0.992157, 1)
 shader_parameter/maria_color = Color(0.360784, 0.549020, 0.658824, 1)
 shader_parameter/crimson_color = Color(0.690196, 0.0941176, 0.611765, 1)
@@ -19,10 +19,10 @@ shader_parameter/trigger_color = Color(0.909804, 0.529412, 0.870588, 1)
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_card"]
 resource_local_to_scene = true
 shader = ExtResource("3_card")
-shader_parameter/quad_size = Vector2(52, 64)
-shader_parameter/card_size = Vector2(26, 37)
-shader_parameter/corner_radius = 2.2
-shader_parameter/chamfer_cut = 5.0
+shader_parameter/quad_size = Vector2(81, 97)
+shader_parameter/card_size = Vector2(39, 55)
+shader_parameter/corner_radius = 3.2
+shader_parameter/chamfer_cut = 8.0
 shader_parameter/tint = Color(0.466667, 0.6, 0.8, 1)
 shader_parameter/edge_color = Color(0.701961, 0.949020, 0.992157, 1)
 shader_parameter/accent_color = Color(0.690196, 0.0941176, 0.611765, 1)
@@ -46,41 +46,41 @@ mouse_filter = 2
 material = SubResource("ShaderMaterial_floor")
 
 [node name="Moon" type="ColorRect" parent="."]
-offset_left = -91.0
-offset_top = -91.0
-offset_right = 91.0
-offset_bottom = 91.0
+offset_left = -148.0
+offset_top = -148.0
+offset_right = 148.0
+offset_bottom = 148.0
 mouse_filter = 2
 material = SubResource("ShaderMaterial_moon")
 
 [node name="Card0" type="ColorRect" parent="."]
-offset_left = -112.0
-offset_top = -32.0
-offset_right = -60.0
-offset_bottom = 32.0
+offset_left = -149.0
+offset_top = -48.5
+offset_right = -68.0
+offset_bottom = 48.5
 mouse_filter = 2
 material = SubResource("ShaderMaterial_card")
 
 [node name="Card1" type="ColorRect" parent="."]
-offset_left = -26.0
-offset_top = 36.0
-offset_right = 26.0
-offset_bottom = 100.0
+offset_left = -40.5
+offset_top = 60.0
+offset_right = 40.5
+offset_bottom = 157.0
 mouse_filter = 2
 material = SubResource("ShaderMaterial_card")
 
 [node name="Card2" type="ColorRect" parent="."]
-offset_left = 60.0
-offset_top = -32.0
-offset_right = 112.0
-offset_bottom = 32.0
+offset_left = 68.0
+offset_top = -48.5
+offset_right = 149.0
+offset_bottom = 48.5
 mouse_filter = 2
 material = SubResource("ShaderMaterial_card")
 
 [node name="Swallow" type="ColorRect" parent="."]
-offset_left = -26.0
-offset_top = -32.0
-offset_right = 26.0
-offset_bottom = 32.0
+offset_left = -40.5
+offset_top = -48.5
+offset_right = 40.5
+offset_bottom = 48.5
 mouse_filter = 2
 material = SubResource("ShaderMaterial_card")

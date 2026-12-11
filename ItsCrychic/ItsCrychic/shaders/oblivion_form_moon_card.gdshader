@@ -44,14 +44,15 @@ void fragment()
 	// 朝月亮的方向：牌影是被月亮照到的，边缘亮度要跟着光源走。
 	float facing = clamp(dot(normalize(p + vec2(0.0001)), normalize(light_dir + vec2(0.0001))), 0.0, 1.0);
 
-	// 牌框：外轮廓往里 3 px 的一圈，是卡牌最强的识别结构。
-	vec2 frame_h = h - vec2(3.0, 3.0);
+	// 牌框：外轮廓往里的一圈，是卡牌最强的识别结构；按牌高取比例，牌影放大后结构不变。
+	float frame_inset = card_size.y * 0.073;
+	vec2 frame_h = h - vec2(frame_inset);
 	float d_frame = sd_card(p, frame_h, max(corner_radius - 0.8, 0.6));
 	float inner_coverage = 1.0 - smoothstep(-0.75, 0.75, d_frame);
 	float frame_band = clamp(coverage - inner_coverage, 0.0, 1.0);
 
 	// 立绘窗：牌框内、题签条以上的那块画心。
-	float strip_top = h.y - 8.0;
+	float strip_top = h.y - card_size.y * 0.20;
 	vec2 art_center = vec2(0.0, (-frame_h.y + strip_top) * 0.5);
 	vec2 art_h = vec2(max(frame_h.x - 1.6, 1.0), max((strip_top + frame_h.y) * 0.5 - 1.6, 1.0));
 	float art = (1.0 - smoothstep(-0.7, 0.7, sd_round_box(p - art_center, art_h, 1.0))) * coverage;
@@ -99,8 +100,8 @@ void fragment()
 	vec3 rgb = mix(inner, halo_color, clamp(halo * 3.0, 0.0, 1.0));
 	rgb = mix(rgb, vec3(0.02, 0.03, 0.06), clamp(ink * 0.9, 0.0, 0.85));
 
-	// 牌框比立绘窗实、立绘窗要能透出后面的月亮，题签条居中。
-	float base_alpha = mix(0.34 + 0.34 * front, 0.14 + 0.20 * front, art);
+	// 牌框比立绘窗实、立绘窗要能透出后面的月亮，题签条居中；月后牌影整体压淡，不与月轮抢读。
+	float base_alpha = mix(0.22 + 0.40 * front, 0.18 + 0.26 * front, art);
 	base_alpha = max(base_alpha, strip * (0.26 + 0.20 * front));
 	float alpha = max(max(base_alpha * coverage, edge * edge_alpha), max(halo, ink * 0.55));
 

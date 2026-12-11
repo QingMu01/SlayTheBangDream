@@ -4,6 +4,8 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Settings;
 using MegaCrit.Sts2.Core.TestSupport;
 
 namespace ItsCrychic.Scripts.Nodes.VFX;
@@ -25,32 +27,32 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     /// <summary>显示槽位上限；更长的曲库只表达为「盈凸月 + 三枚」，不表达精确数量。</summary>
     private const int MaxCards = 3;
 
-    /// <summary>月轮半径占生物包围盒高度的比例（祥子包围盒 300 → 35 px，即设计书的 70 px 直径）。</summary>
-    private const float RadiusOfBounds = 0.1167f;
+    /// <summary>月轮半径占命中框高度的比例（祥子命中框 300 → 57 px，直径 114）。</summary>
+    private const float RadiusOfBounds = 0.19f;
 
-    /// <summary>月心横向位置占包围盒宽度的比例：肩后偏左。</summary>
-    private const float AnchorXOfBounds = 0.13f;
+    /// <summary>月心横向位置占命中框宽度的比例：落在肩外，整轮露出角色轮廓。</summary>
+    private const float AnchorXOfBounds = 0.22f;
 
     /// <summary>
-    /// 月心比命中框上缘再高 0.37 个月轮半径，即月面下缘压在头顶线上（与 <c>NCreature.GetTopOfHitbox()</c> 同口径）。
+    /// 月心比命中框上缘再高 0.55 个月轮半径，即月面下缘只压进头顶线 0.45R（与 <c>NCreature.GetTopOfHitbox()</c> 同口径）。
     /// 高度不能用包围盒百分比：Bounds 是各皮肤按自身轮廓手摆的，比例会把不同体型的角色推到躯干里，
     /// 而这张牌可能经游戏事件落到任何角色身上。
     /// </summary>
-    private const float AnchorRiseFromTop = 0.37f;
+    private const float AnchorRiseFromTop = 0.55f;
 
     /// <summary>月轮画布边长 / 半径：留出外辉光与三重薄月缘的位置。</summary>
     private const float MoonQuadFactor = 5.2f;
 
     /// <summary>牌影画布（含外侧冷光）与卡片本身的尺寸，均以月轮半径为单位。</summary>
-    private const float CardQuadFactorX = 1.49f;
-    private const float CardQuadFactorY = 1.83f;
-    private const float CardWidthFactor = 0.743f;
-    private const float CardHeightFactor = 1.057f;
-    private const float CardCornerRadiusFactor = 0.062f;
-    private const float CardChamferCutFactor = 0.143f;
+    private const float CardQuadFactorX = 1.42f;
+    private const float CardQuadFactorY = 1.70f;
+    private const float CardWidthFactor = 0.684f;
+    private const float CardHeightFactor = 0.965f;
+    private const float CardCornerRadiusFactor = 0.056f;
+    private const float CardChamferCutFactor = 0.14f;
 
-    /// <summary>轨道 3D 半径与月轮半径之比（对应设计书 180×64 px 投影）。</summary>
-    private const float OrbitRadiusFactor = 2.571f;
+    /// <summary>轨道 3D 半径与月轮半径之比：轨道收窄后牌影贴着月缘走，总占区不再撑出角色轮廓。</summary>
+    private const float OrbitRadiusFactor = 1.9f;
 
     /// <summary>轨道投影短半轴 / 长半轴 = 轨道面倾角的余弦，决定纵深压缩程度。</summary>
     private const float OrbitMinorFactor = 0.356f;
@@ -59,17 +61,26 @@ public sealed partial class OblivionFormMoonVfx : Node2D
 
     private const float OrbitPeriod = 6.0f;
     private const float BreathPeriod = 3.2f;
-    private const float BreathAmount = 0.08f;
+    private const float BreathAmount = 0.06f;
 
     private const float IntroDuration = 0.45f;
     private const float DismissDuration = 0.30f;
+    private const float DismissPhaseSeconds = 0.25f;
     private const float CardFadeDuration = 0.26f;
     private const float CardRefillDuration = 0.22f;
     private const float SlotFollowSpeed = 7.5f;
 
     private const float ConsumeDuration = 0.22f;
+    /// <summary>快速模式把整条吞牌时间线压到约 0.16s。</summary>
+    private const float ConsumeFastDuration = 0.16f;
+    private const float ConsumeInstantDuration = 0.08f;
     private const float ConsumeSlowEnd = 0.18f;
     private const float ConsumeSlowFactor = 0.4f;
+    private const float PeakRiseStart = 0.08f;
+    /// <summary>吞牌前两帧先翻正：牌影从侧身转成正面，玩家先认出这是一张牌。</summary>
+    private const float SwallowFaceOnFraction = 0.15f;
+    /// <summary>入月沿收紧的螺旋绕进月心（弧度），不是直线平移。</summary>
+    private const float SwallowSpiralTurn = 2.2f;
     private const float FillStart = 0.06f;
     private const float FillDuration = 0.10f;
     private const float PeakDecay = 0.28f;
@@ -108,9 +119,11 @@ public sealed partial class OblivionFormMoonVfx : Node2D
 
     private Func<int>? _cardCount;
     private bool _drivenExternally;
-    private bool _cardCountFailed;
+    private float _cardCountRetry;
+    private NCreature? _creatureNode;
+    private float _geometryCheckElapsed;
     private bool _geometryApplied;
-    private float _moonRadius = 35f;
+    private float _moonRadius = 57f;
     private float _groundOffset = 214f;
 
     private float _time;
@@ -171,6 +184,17 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         var visuals = creatureNode.Visuals;
         if (visuals.GetParent() is not { } parent)
             return null;
+
+        // 刚被移除的实例还在淡出：直接复活它，否则 0.3s 内会同时看到两个月亮。
+        foreach (var child in parent.GetChildren())
+        {
+            if (child is OblivionFormMoonVfx { _dismissElapsed: >= 0f } reviving)
+            {
+                reviving._dismissElapsed = -1f;
+                reviving._creatureNode = creatureNode;
+                return reviving;
+            }
+        }
 
         var vfx = BangDreamPreloadManager.GetScene(ScenePath).Instantiate<OblivionFormMoonVfx>();
         vfx._drivenExternally = true;
@@ -290,6 +314,7 @@ public sealed partial class OblivionFormMoonVfx : Node2D
             // 战斗结束时先低亮收束再回收，不能在这一帧直接抹掉。
             Dismiss();
             _dismissElapsed += dt;
+            _phase = Mathf.MoveToward(_phase, 0f, dt / DismissPhaseSeconds);
             ApplyAppearance();
             UpdateVisuals();
             if (_dismissElapsed >= DismissDuration && VfxPreviewSupport.ShouldSelfFree(this))
@@ -300,6 +325,15 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         _time += dt;
         if (_previewMode)
             UpdatePreview(dt);
+
+        _geometryCheckElapsed += dt;
+        if (_geometryCheckElapsed >= 0.5f)
+        {
+            // 命中框可能在本能力存续期间变化（换皮肤 / 变大体型），几何不能只在创建时算一次。
+            _geometryCheckElapsed = 0f;
+            if (_creatureNode != null && IsInstanceValid(_creatureNode))
+                PlaceByCreature(_creatureNode);
+        }
 
         UpdateLifecycle(dt);
         UpdateCards(dt);
@@ -313,13 +347,14 @@ public sealed partial class OblivionFormMoonVfx : Node2D
 
     private void PlaceByCreature(NCreature creatureNode)
     {
+        _creatureNode = creatureNode;
         var bounds = creatureNode.Hitbox;
         var size = bounds.Size;
         var origin = bounds.Position;
         if (size.X <= 0f || size.Y <= 0f)
             return;
 
-        var radius = Mathf.Clamp(size.Y * RadiusOfBounds, 24f, 46f);
+        var radius = Mathf.Clamp(size.Y * RadiusOfBounds, 36f, 72f);
         ApplyGeometry(radius);
         var anchor = new Vector2(
             origin.X + size.X * AnchorXOfBounds,
@@ -489,7 +524,11 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         if (_consumeElapsed < 0f)
             return;
 
-        _consumeElapsed += dt;
+        // 快速模式按速率推进整条时间线：阈值与吞牌一起压缩，不会出现「峰值晚于入月」。
+        _consumeElapsed += dt * ConsumeRate;
+        if (_consumeElapsed >= PeakRiseStart && _consumeElapsed < RimBurstStart)
+            _peak = Mathf.Max(_peak, (_consumeElapsed - PeakRiseStart) / (RimBurstStart - PeakRiseStart));
+
         if (_consumeElapsed >= RimBurstStart && _rimBurst <= 0f)
         {
             _rimBurst = 1f;
@@ -510,6 +549,13 @@ public sealed partial class OblivionFormMoonVfx : Node2D
 
     private void UpdatePhase(float dt)
     {
+        if (_dismissElapsed >= 0f)
+        {
+            // 退场先退回朔月：只淡出的话月相会停在最后一帧，与「曲库尽则月暗」不符。
+            _phase = Mathf.MoveToward(_phase, 0f, dt / DismissPhaseSeconds);
+            return;
+        }
+
         if (_consumeElapsed >= 0f)
         {
             if (_consumeElapsed < FillStart)
@@ -527,6 +573,7 @@ public sealed partial class OblivionFormMoonVfx : Node2D
 
     private void UpdateTimers(float dt)
     {
+        _cardCountRetry = Mathf.Max(0f, _cardCountRetry - dt);
         _peak = Mathf.MoveToward(_peak, 0f, dt / PeakDecay);
         _rimFlash = Mathf.MoveToward(_rimFlash, 0f, dt / 0.30f);
         _contact = Mathf.MoveToward(_contact, 0f, dt / 0.18f);
@@ -623,15 +670,13 @@ public sealed partial class OblivionFormMoonVfx : Node2D
 
         var progress = ConsumeProgress;
         var linear = EaseInQuad(progress);
-        var edge = _swallowDirection * (_moonRadius * 0.92f);
-        var end = -_swallowDirection * (_moonRadius * 0.22f);
-        var control = _swallowStart.Lerp(edge, 0.6f) +
-                      new Vector2(-_swallowDirection.Y, _swallowDirection.X) * (_moonRadius * 0.26f);
-        var position = Bezier(_swallowStart, control, end, linear);
+        var narrow = Mathf.Lerp(1f - 0.34f * Mathf.Abs(Mathf.Cos(_swallowAngle)), 1f,
+            Mathf.Clamp(progress / SwallowFaceOnFraction, 0f, 1f));
+        var reach = Mathf.Lerp(1f, 0.22f / OrbitRadiusFactor, linear);
+        var position = OrbitPoint(_swallowAngle + SwallowSpiralTurn * linear) * reach;
 
         var fade = 1f - Mathf.Clamp((progress - 0.62f) / 0.38f, 0f, 1f);
-        var scale = CardScale(Mathf.Sin(_swallowAngle)) * Mathf.Lerp(1.08f, 1.22f, Mathf.Sin(progress * Mathf.Pi));
-        var narrow = Mathf.Lerp(1f, 0.07f, linear);
+        var scale = CardScale(Mathf.Sin(_swallowAngle)) * Mathf.Lerp(1f, 1.12f, Mathf.Sin(progress * Mathf.Pi));
 
         PlaceCard(_swallow, position, Mathf.DegToRad(OrbitTiltDegrees) * 0.65f,
             new Vector2(scale * narrow, scale), Mathf.Max(fade, 0.05f), 1f,
@@ -680,8 +725,12 @@ public sealed partial class OblivionFormMoonVfx : Node2D
 
     private int ReadCardCount()
     {
-        if (_cardCount == null || _cardCountFailed)
+        if (_cardCount == null)
             return _previewCount;
+
+        // 上次读取抛过异常：先按空库显示，半秒后再试，不因一次失败整场战斗都停在朔月。
+        if (_cardCountRetry > 0f)
+            return 0;
 
         try
         {
@@ -689,8 +738,7 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         }
         catch (Exception)
         {
-            // 曲库尚未注册时不必逐帧重试，直接按空库显示朔月。
-            _cardCountFailed = true;
+            _cardCountRetry = 0.5f;
             return 0;
         }
     }
@@ -725,6 +773,17 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     private float ConsumeProgress =>
         _consumeElapsed < 0f ? 0f : Mathf.Clamp(_consumeElapsed / ConsumeDuration, 0f, 1f);
 
+    private static float ConsumeRate => ConsumeDuration / ConsumeSeconds;
+
+    private static float ConsumeSeconds =>
+        IsInstantMode ? ConsumeInstantDuration : IsFastMode ? ConsumeFastDuration : ConsumeDuration;
+
+    private static FastModeType? CurrentFastMode => SaveManager.Instance?.PrefsSave?.FastMode;
+
+    private static bool IsFastMode => CurrentFastMode == FastModeType.Fast;
+
+    private static bool IsInstantMode => CurrentFastMode == FastModeType.Instant;
+
     private Vector2 OrbitPoint(float angle)
     {
         var orbitRadius = _moonRadius * OrbitRadiusFactor;
@@ -733,12 +792,6 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     }
 
     private static float CardScale(float depth) => 0.71f + 0.41f * ((depth + 1f) * 0.5f);
-
-    private static Vector2 Bezier(Vector2 from, Vector2 control, Vector2 to, float t)
-    {
-        var inverse = 1f - t;
-        return inverse * inverse * from + 2f * inverse * t * control + t * t * to;
-    }
 
     private static float EaseOutCubic(float t)
     {
