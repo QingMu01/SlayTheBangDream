@@ -14,13 +14,17 @@ public sealed partial class NLingeredOrbitVfx : Node2D
     public const string AttachmentId = "lingered_orbit_vfx";
     public const string AttachmentName = "LingeredOrbitVfx";
 
-    private static readonly List<Color> NoteColors =
-    [
-        new(0.18f, 1.35f, 3.1f, 0.9f),
-        new(3.0f, 0.5f, 1.85f, 0.9f),
-        new(3.2f, 1.65f, 0.2f, 0.9f),
-        new(0.35f, 2.65f, 0.9f, 0.9f)
-    ];
+    /// <summary>
+    /// 环绕件的统一冷白：余音是「被团住的声音」，与飞回来的蓝色回波球是同一种东西，
+    /// 四色随机既与资源语义无关、也对不上回波球。描边用祥子蓝压住轮廓。
+    /// </summary>
+    private static readonly Color NoteGlowColor = new(0.918f, 0.949f, 1.0f, 0.9f);
+
+    /// <summary>图集里最简单的三格（八分 / 四分音符）：实战尺寸下只有这几个字形读得出。</summary>
+    private static readonly int[] SimpleNoteFrames = [6, 7, 8];
+
+    /// <summary>深色圆牌的局部画布边长：音符节点缩放 0.5，对应屏幕直径约 44px。</summary>
+    private const float PlateSize = 88f;
 
     private const float OrbitAngularSpeed = 0.72f;
     private const float LayoutFollowSpeed = 8f;
@@ -48,6 +52,7 @@ public sealed partial class NLingeredOrbitVfx : Node2D
     private SubViewport? _frontViewport;
     private Sprite2D? _noteTemplate;
     private Sprite2D? _particleTemplate;
+    private ColorRect? _plateTemplate;
     private GatherBatch? _gatherBatch;
     private ExplosionBatch? _explosionBatch;
     private ResourceVisualChange? _activeChange;
@@ -146,6 +151,7 @@ public sealed partial class NLingeredOrbitVfx : Node2D
         _frontViewport = GetNode<SubViewport>("%FrontViewport");
         _noteTemplate = GetNode<Sprite2D>("%NoteTemplate");
         _particleTemplate = GetNode<Sprite2D>("%ParticleTemplate");
+        _plateTemplate = GetNodeOrNull<ColorRect>("%PlateTemplate");
         _noteTemplate.Visible = false;
 
         ConfigureHdrViewport(_backViewport);
@@ -643,17 +649,35 @@ public sealed partial class NLingeredOrbitVfx : Node2D
 
     private OrbitNote CreateNote(bool visible)
     {
-        var glowColor = Rng.Chaotic.NextItem(NoteColors);
+        var glowColor = NoteGlowColor;
         var sprite = CreateNoteSprite(glowColor);
         var motionBlurSprites = CreatePreviewMotionBlurSprites(sprite);
+        // 圆牌在运动模糊副本之后挂，否则副本会把牌一起复制走。
+        var plate = CreatePlate(sprite);
         sprite.Visible = visible;
         (_frontRenderLayer ?? this).AddChild(sprite);
         return new OrbitNote(sprite, motionBlurSprites, glowColor)
         {
             PreviewPhase = Rng.Chaotic.NextFloat(0f, Mathf.Tau),
             PopElapsed = visible ? -1f : 0f,
-            FadeInElapsed = -1f
+            FadeInElapsed = -1f,
+            Plate = plate
         };
+    }
+
+    /// <summary>深色圆牌：垫在白色字形之下，浅色背景上保住轮廓，光晕盖不住字形。</summary>
+    private ColorRect? CreatePlate(Sprite2D note)
+    {
+        if (_plateTemplate == null)
+            return null;
+
+        var plate = (ColorRect)_plateTemplate.Duplicate();
+        plate.Visible = true;
+        plate.ShowBehindParent = true;
+        plate.SetInstanceShaderParameter("quad_size", new Vector2(PlateSize, PlateSize));
+        plate.SetInstanceShaderParameter("alpha", 1f);
+        note.AddChild(plate);
+        return plate;
     }
 
     private Sprite2D CreateNoteSprite(Color glowColor)
@@ -666,7 +690,7 @@ public sealed partial class NLingeredOrbitVfx : Node2D
         var sprite = (Sprite2D)_noteTemplate.Duplicate();
         sprite.Visible = true;
         sprite.Modulate = Colors.White;
-        sprite.Frame = Rng.Chaotic.NextInt(0, 8);
+        sprite.Frame = Rng.Chaotic.NextItem(SimpleNoteFrames);
         sprite.SetInstanceShaderParameter("outline_color", glowColor);
         return sprite;
     }
@@ -788,6 +812,13 @@ public sealed partial class NLingeredOrbitVfx : Node2D
             glowColor.B *= glowIntensity;
             glowColor.A *= fadeInAlpha;
             note.Sprite.SetInstanceShaderParameter("outline_color", glowColor);
+
+            // 圆牌跟着音符一起淡入；身后的牌略暗，与字形的纵深一致。
+            if (note.Plate != null)
+            {
+                note.Plate.SetInstanceShaderParameter("alpha", fadeInAlpha);
+                note.Plate.Modulate = new Color(brightness, brightness, brightness, 1f);
+            }
 
             var targetLayer = depth < 0f && note.PreviewBlend < 0.5f
                 ? _backRenderLayer
@@ -1086,6 +1117,7 @@ public sealed partial class NLingeredOrbitVfx : Node2D
         public Sprite2D Sprite { get; } = sprite;
         public Sprite2D[] MotionBlurSprites { get; } = motionBlurSprites;
         public Color GlowColor { get; } = glowColor;
+        public ColorRect? Plate { get; init; }
         public float CurrentSlotOffset { get; set; }
         public float TargetSlotOffset { get; set; }
         public float PreviewBlend { get; set; }
