@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Nodes/VFX/TouchKeyShadowlessCastVfx.cs" id="1_script"]
 [ext_resource type="Shader" path="res://BangDreamInSpire/shaders/touch_key_slice.gdshader" id="2_slice"]
@@ -11,12 +11,25 @@ shader = ExtResource("2_slice")
 shader_parameter/body_color = Color(0.070588, 0.133333, 0.376471, 1.000000)
 shader_parameter/face_color = Color(1.000000, 0.721569, 0.521569, 1.000000)
 shader_parameter/lip_color = Color(0.905882, 0.588235, 0.400000, 1.000000)
-shader_parameter/rim = 1.8
+shader_parameter/rim = 3.6
 shader_parameter/bottom_radius = 5
 shader_parameter/top_radius = 1.5
-shader_parameter/face_shade = 0.07
-shader_parameter/sheen = 0.04
+shader_parameter/face_shade = 0.22
+shader_parameter/sheen = 0.07
 shader_parameter/sheen_width = 0.85
+shader_parameter/taper = 0.04
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_short_key"]
+shader = ExtResource("2_slice")
+shader_parameter/body_color = Color(0.039216, 0.062745, 0.188235, 1.000000)
+shader_parameter/face_color = Color(0.117647, 0.196078, 0.431373, 1.000000)
+shader_parameter/lip_color = Color(0.086275, 0.141176, 0.321569, 1.000000)
+shader_parameter/rim = 3.6
+shader_parameter/bottom_radius = 5
+shader_parameter/top_radius = 1.5
+shader_parameter/face_shade = 0.30
+shader_parameter/sheen = 0.16
+shader_parameter/sheen_width = 0.70
 shader_parameter/taper = 0.04
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_edge"]
@@ -68,7 +81,7 @@ mouse_filter = 2
 [node name="Key1" type="Node2D" parent="Keys"]
 position = Vector2(-37.5, -22)
 [node name="Slice" type="ColorRect" parent="Keys/Key1"]
-material = SubResource("ShaderMaterial_key")
+material = SubResource("ShaderMaterial_short_key")
 instance_shader_parameters/alpha = 0.0
 instance_shader_parameters/quad_size = Vector2(26, 36)
 instance_shader_parameters/tint = Color(0.97, 0.99, 1.02, 1)
@@ -80,7 +93,7 @@ mouse_filter = 2
 [node name="Key3" type="Node2D" parent="Keys"]
 position = Vector2(37.5, -21)
 [node name="Slice" type="ColorRect" parent="Keys/Key3"]
-material = SubResource("ShaderMaterial_key")
+material = SubResource("ShaderMaterial_short_key")
 instance_shader_parameters/alpha = 0.0
 instance_shader_parameters/quad_size = Vector2(26, 38)
 instance_shader_parameters/tint = Color(1.02, 0.97, 1.00, 1)

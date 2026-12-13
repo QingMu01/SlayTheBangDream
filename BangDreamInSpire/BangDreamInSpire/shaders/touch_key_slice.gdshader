@@ -2,12 +2,12 @@ shader_type canvas_item;
 render_mode blend_mix;
 
 // 琴键切片：navy 侧壁 + 键面（顶面明暗、前缘唇边、竖向反光、微透视）。长/短键、暖桃实体与迟到灰影
-// 共用一支 shader，只换材质色。抹除沿局部 -y → +y 推进，用于灰影被横向抹键线扫掉；见 docs/mechanic-authoring.md 12.5。
+// 共用一支 shader，只换材质色。抹除沿局部 -x → +x 推进，用于灰影被横向抹键线扫掉；见 docs/mechanic-authoring.md 12.5。
 
 // 画布尺寸（px）：圆角、侧壁、唇边都按像素算，必须与 ColorRect 的 size 成对写入。
 instance uniform vec2 quad_size = vec2(120.0, 160.0);
 
-// 0 = 完整，1 = 从上方整片抹掉。
+// 0 = 完整，1 = 从左向右整片抹掉。
 instance uniform float wipe = 0.0;
 
 // 整片透明度：本 shader 覆写 COLOR，modulate 不会生效，淡入淡出必须走这里。
@@ -15,6 +15,9 @@ instance uniform float alpha = 1.0;
 
 // 逐键微差：五枚同色键片完全一致会读成矢量 UI。
 instance uniform vec4 tint = vec4(1.0);
+
+// 键面瞬亮 0..1：命中峰值那两帧把键面推向暖白，峰值不依赖 HDR 过曝。
+instance uniform float flash = 0.0;
 
 uniform vec4 body_color : source_color = vec4(0.070, 0.133, 0.376, 1.0);
 
@@ -109,10 +112,13 @@ void fragment()
 	face_rgb += face_color.rgb * sheen * band * (1.0 - v * 0.45);
 
 	vec3 rgb = mix(body, face_rgb, face) * tint.rgb;
+	// 瞬亮：只提键面与唇边，侧壁保持深色，轮廓不跟着洗白；强度留一半，暖桃色相不能丢。
+	rgb = mix(rgb, vec3(1.0, 0.96, 0.90), flash * 0.40 * face);
 	float base_alpha = mix(body_color.a, face_color.a, face);
 
-	float frontier = mix(-half_size.y - wipe_soft, half_size.y + wipe_soft, wipe);
-	float kept = smoothstep(frontier - wipe_soft, frontier + wipe_soft, raw.y);
+	// 抹键锋面沿 x 从左向右推进：锋面左侧（已扫过）消隐，右侧保留。
+	float frontier = mix(-half_size.x - wipe_soft, half_size.x + wipe_soft, wipe);
+	float kept = smoothstep(frontier - wipe_soft, frontier + wipe_soft, raw.x);
 
 	COLOR = vec4(rgb, base_alpha * alpha * shape * kept);
 }

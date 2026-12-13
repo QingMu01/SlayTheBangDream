@@ -17,7 +17,7 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
     private const string ScenePath =
         "res://BangDreamInSpire/scenes/vfx/touch_key_shadowless_hit_vfx.tscn";
 
-    private const float Life = 0.30f;
+    private const float Life = 0.36f;
 
     /// <summary>身体框设计基准：键组按命中框缩放，不按 Boss 体型无限放大。</summary>
     private static readonly Vector2 DesignBodySize = new(320f, 300f);
@@ -54,15 +54,15 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
     /// <summary>迟到影要等暖桃实体开始熄灭才出现，否则整段读成同一层。</summary>
     private const float ShadowStart = 0.095f;
 
-    private const float ShadowAlignEnd = 0.165f;
+    private const float ShadowAlignEnd = 0.205f;
 
-    private const float WipeStart = 0.170f;
+    private const float WipeStart = 0.210f;
 
-    private const float WipeEnd = 0.222f;
+    private const float WipeEnd = 0.262f;
 
-    private const float SliverStart = 0.222f;
+    private const float SliverStart = 0.262f;
 
-    private const float SliverEnd = 0.292f;
+    private const float SliverEnd = 0.330f;
 
     /// <summary>压键深度与纵向压缩：中央长键最狠，远端长键只轻颤。</summary>
     private const float PressDepthMain = 9f;
@@ -77,15 +77,15 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
 
     private const float CompressFar = 0.94f;
 
-    /// <summary>迟到影：沿攻击方向反向的位移与下移，追齐用时约 70ms。</summary>
-    private const float ShadowTrailWorld = 16f;
+    /// <summary>迟到影：沿攻击方向反向的位移与下移；追齐要够慢，「影子慢半拍」才看得出来。</summary>
+    private const float ShadowTrailWorld = 24f;
 
-    private const float ShadowDropWorld = 6f;
+    private const float ShadowDropWorld = 8f;
 
-    /// <summary>抹键线扫过的纵向范围（设计单位）。</summary>
-    private const float WipeTop = -66f;
+    /// <summary>抹键线扫过的横向范围（设计单位）：从一端向另一端抹过去。</summary>
+    private const float WipeLeft = -124f;
 
-    private const float WipeBottom = 66f;
+    private const float WipeRight = 124f;
 
     private const int KeyCount = 5;
 
@@ -135,7 +135,7 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
         float PressDepth,
         float Compress);
 
-    private sealed record ShadowTrack(Node2D Node, ColorRect Slice, Vector2 BasePosition, float Top, float Bottom);
+    private sealed record ShadowTrack(Node2D Node, ColorRect Slice, Vector2 BasePosition, float Left, float Right);
 
     [Export]
     public bool Play
@@ -244,9 +244,9 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
                 GetNodeOrNull<ColorRect>($"Shadow/Key{i}/Slice") is not { } shadowSlice)
                 continue;
 
-            var half = shadowSlice.Size.Y * 0.5f;
+            var half = shadowSlice.Size.X * 0.5f;
             _shadow.Add(new ShadowTrack(shadowNode, shadowSlice, shadowNode.Position,
-                shadowNode.Position.Y - half, shadowNode.Position.Y + half));
+                shadowNode.Position.X - half, shadowNode.Position.X + half));
         }
 
         if (_spawnWorld != Vector2.Zero)
@@ -373,7 +373,10 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
         }
     }
 
-    /// <summary>唯一峰值：一条窄暖白亮芯从键缝里挤出来，高亮维持两帧就收。</summary>
+    /// <summary>
+    /// 唯一峰值：一条窄暖白亮芯从键缝里挤出来，高亮维持两帧就收。
+    /// 峰值不靠 HDR 过曝（战斗视口的 hdr_2d 未必生效），而是亮芯 + 键面瞬亮同时给。
+    /// </summary>
     private void ApplyCore(float time, float press)
     {
         float strength;
@@ -385,9 +388,16 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
             strength = 1f - Mathf.Clamp((time - CoreHoldEnd) / (CoreFadeEnd - CoreHoldEnd), 0f, 1f);
 
         _core.SetInstanceShaderParameter("strength", EaseInQuad(strength));
-        ConfigureQuad(_core, _coreWorldSize,
+        // 亮芯加粗到看得见：4px 的芯在 1080p 战斗画面里只是一条灰线。
+        var coreSize = new Vector2(_coreWorldSize.X, Mathf.Max(7f, _coreWorldSize.Y * 2f));
+        ConfigureQuad(_core, coreSize,
             new Vector2(_coreCenter.X * _bodyFit, (_coreCenter.Y + press * PressDepthMain) * _bodyFit),
             Mathf.Pi * 0.5f);
+
+        // 键面瞬亮：峰值那两帧把键面推向暖白，不依赖过曝也读得出「这一下」。
+        var flash = Mathf.Clamp(strength, 0f, 1f);
+        foreach (var key in _keys)
+            key.Slice.SetInstanceShaderParameter("flash", flash);
     }
 
     /// <summary>迟到影：先反向退开再追上；亮度封在实体的三成以内，不许再闪。</summary>
@@ -397,7 +407,8 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
             return;
 
         var appear = Mathf.Clamp((time - ShadowStart) / 0.022f, 0f, 1f);
-        var align = EaseOutCubic(Mathf.Clamp((time - ShadowStart) / (ShadowAlignEnd - ShadowStart), 0f, 1f));
+        // 追齐用缓入：影子先明显偏开一截，再加速追上——「慢半拍」要看得出来。
+        var align = EaseInQuad(Mathf.Clamp((time - ShadowStart) / (ShadowAlignEnd - ShadowStart), 0f, 1f));
         var direction = Vector2.FromAngle(_incomingAngle);
         var localOffset = (-direction * ShadowTrailWorld + new Vector2(0f, ShadowDropWorld))
                           * (1f - align) / _bodyFit;
@@ -410,16 +421,17 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
         }
     }
 
-    /// <summary>抹键线：一条短横线从上往下扫，扫过的影子按同一道锋面消隐。</summary>
+    /// <summary>抹键线：一条短竖线从一端向另一端横扫，扫过的影子按同一道锋面消隐。</summary>
     private void ApplyWipe(float time)
     {
         var wipe = Mathf.Clamp((time - WipeStart) / (WipeEnd - WipeStart), 0f, 1f);
-        var frontier = Mathf.Lerp(WipeTop, WipeBottom, wipe);
+        var frontier = Mathf.Lerp(WipeLeft, WipeRight, wipe);
 
         foreach (var track in _shadow)
         {
-            var span = Mathf.Max(track.Bottom - track.Top, 0.001f);
-            track.Slice.SetInstanceShaderParameter("wipe", Mathf.Clamp((frontier - track.Top) / span, 0f, 1f));
+            var span = Mathf.Max(track.Right - track.Left, 0.001f);
+            track.Slice.SetInstanceShaderParameter("wipe",
+                Mathf.Clamp((frontier - track.Left) / span, 0f, 1f));
         }
 
         var active = time >= WipeStart && time < WipeEnd + 0.012f;
@@ -431,7 +443,7 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
         }
 
         _wipeLine.SetInstanceShaderParameter("strength", Mathf.Sin(Mathf.Pi * wipe) * 0.85f);
-        ConfigureQuad(_wipeLine, _wipeSize, new Vector2(0f, frontier * _bodyFit));
+        ConfigureQuad(_wipeLine, _wipeSize, new Vector2(frontier * _bodyFit, 0f), Mathf.Pi * 0.5f);
     }
 
     /// <summary>扫完之后只剩一小段低亮声纹，再散掉。</summary>

@@ -40,7 +40,8 @@ public class TouchKeyShadowless() : AbstractSakikoCard(CustomCost, CustomType, C
             .FromCard(this, play)
             .Targeting(target)
             .WithAttackerFx(() =>
-                TouchKeyShadowlessCastVfx.Create(caster, target, Owner.Character.AttackAnimDelay))
+                TouchKeyShadowlessCastVfx.Create(caster, target,
+                    BangDreamVfxTiming.AttackAnimWait(Owner.Character.AttackAnimDelay)))
             .WithHitVfxNode(t => TouchKeyShadowlessHitVfx.Create(t, caster))
             .Execute(choiceContext);
 
