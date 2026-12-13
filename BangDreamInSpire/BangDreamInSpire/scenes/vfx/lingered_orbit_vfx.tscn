@@ -6,12 +6,12 @@
 [ext_resource type="Texture2D" uid="uid://dunhat805blce" path="res://images/ui/combat/energy_star_flash_glow.png" id="4_particle"]
 [ext_resource type="Material" uid="uid://djawuiyoxrp1y" path="res://materials/vfx/sprite_additive.tres" id="5_additive"]
 [ext_resource type="Shader" uid="uid://btraqrwqp5iqy" path="res://BangDreamInSpire/shaders/hdr_viewport_composite.gdshader" id="6_composite"]
-[ext_resource type="Shader" path="res://BangDreamInSpire/shaders/lingered_note_plate.gdshader" id="7_plate"]
+[ext_resource type="Shader" path="res://BangDreamInSpire/shaders/lingered_orb.gdshader" id="7_orb"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_note_colors"]
 shader = ExtResource("3_outline")
-shader_parameter/outline_width = 2.5
-shader_parameter/outline_intensity = 0.9
+shader_parameter/outline_width = 0.0
+shader_parameter/outline_intensity = 0.0
 shader_parameter/alpha_threshold = 0.1999999955296
 shader_parameter/softness = 0.1499999966472
 shader_parameter/sample_count = 24
@@ -36,11 +36,14 @@ viewport_path = NodePath("FrontViewport")
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_composite"]
 shader = ExtResource("6_composite")
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_plate"]
-shader = ExtResource("7_plate")
-shader_parameter/plate_color = Color(0.055, 0.102, 0.267, 0.85)
-shader_parameter/rim_color = Color(0.918, 0.949, 1.0, 0.9)
-shader_parameter/rim_width = 4.0
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_orb"]
+shader = ExtResource("7_orb")
+shader_parameter/body_color = Color(0.070, 0.133, 0.376, 1)
+shader_parameter/shell_color = Color(0.6, 0.76, 1, 1)
+shader_parameter/glint_color = Color(0.95, 0.98, 1, 1)
+shader_parameter/body_alpha = 0.88
+shader_parameter/shell_width = 0.045
+shader_parameter/glow_gain = 0.18
 
 [node name="LingeredOrbitVfx" type="Node2D"]
 script = ExtResource("1_script")
@@ -115,12 +118,12 @@ visible = false
 material = ExtResource("5_additive")
 texture = ExtResource("4_particle")
 
-[node name="PlateTemplate" type="ColorRect" parent="Templates"]
+[node name="OrbTemplate" type="ColorRect" parent="Templates"]
 unique_name_in_owner = true
 visible = false
-material = SubResource("ShaderMaterial_plate")
-offset_left = -44.0
-offset_top = -44.0
-offset_right = 44.0
-offset_bottom = 44.0
+material = SubResource("ShaderMaterial_orb")
+offset_left = -83.5
+offset_top = -83.5
+offset_right = 83.5
+offset_bottom = 83.5
 mouse_filter = 2
