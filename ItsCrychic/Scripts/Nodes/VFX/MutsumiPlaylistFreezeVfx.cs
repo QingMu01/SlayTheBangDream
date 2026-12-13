@@ -21,18 +21,45 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
     private const float FadeInDuration = 0.25f;
     private const float FadeOutDuration = 0.30f;
 
-    private const float WireAlpha = 0.55f;
-    private const float TieAlpha = 0.45f;
-    private const float KnotAlpha = 0.60f;
+    /// <summary>冻结事件总长：垂线 → 逐行挂上 → 冷光扫过，之后转入常驻。</summary>
+    private const float ShowEventDuration = 0.50f;
+
+    /// <summary>提线板与提线自上而下垂下的时长。</summary>
+    private const float DropDuration = 0.12f;
+
+    /// <summary>吊线开始挂上的时刻、逐行间隔与单行挂上时长。</summary>
+    private const float HookStart = 0.10f;
+
+    private const float HookStagger = 0.03f;
+
+    private const float HookDuration = 0.10f;
+
+    /// <summary>冷光带自上而下扫过两列的起止时刻。</summary>
+    private const float SweepStart = 0.30f;
+
+    private const float SweepDuration = 0.20f;
+
+    private const float WireAlpha = 0.85f;
+    private const float TieAlpha = 0.70f;
+    private const float KnotAlpha = 0.75f;
     private const float RimAlpha = 0.12f;
-    private const float FilmAlpha = 0.06f;
-    private const float WireWidth = 1.6f;
-    private const float TieWidth = 1.2f;
-    private const float KnotSize = 3.6f;
+    private const float FilmAlpha = 0.16f;
+    private const float WireWidth = 2.6f;
+    private const float TieWidth = 1.8f;
+    private const float KnotSize = 5f;
     private const float BreathPeriod = 1.8f;
 
-    /// <summary>提线上端的渐隐段。</summary>
-    private const float WireFadeAbove = 160f;
+    /// <summary>提线板：每根提线顶端一块横木，让提线「从上面垂下来」而不是凭空一条光。</summary>
+    private const float BarWidth = 64f;
+
+    private const float BarHeight = 7f;
+
+    private const float BarAboveTop = 40f;
+
+    /// <summary>提线板上方留一小段线头，不再渐隐到画外。</summary>
+    private const float WireStubAbove = 18f;
+
+    /// <summary>提线下端收尾。</summary>
     private const float WireFadeBelow = 14f;
 
     /// <summary>提线与列外缘的间距，需避开标题色带。</summary>
@@ -43,13 +70,20 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
     private const float TieDrop = 11f;
 
     /// <summary>下滑高光的长度与周期。</summary>
-    private const float ShimmerLength = 26f;
+    private const float ShimmerLength = 40f;
+
     private const float ShimmerPeriod = 2.6f;
+
+    /// <summary>行覆膜上那条斜向冰面高光的周期与强度。</summary>
+    private const float GlintPeriod = 3.2f;
+
+    private const float GlintAlpha = 0.22f;
 
     private static readonly Color WireColor = new("#ded8f6");
     private static readonly Color TieColor = new("#f2eeff");
     private static readonly Color KnotColor = new("#efeaff");
     private static readonly Color FilmColor = new("#b9a6ff");
+    private static readonly Color BarColor = new("#2A2140");
 
     /// <summary>暗色描边保证浅色背景上的轮廓可读。</summary>
     private static readonly Color CordShadowColor = new("#0a0812");
@@ -57,6 +91,10 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
     private PerformRowGroup[] _groups = [];
     private float _fade;
     private float _time;
+
+    /// <summary>冻结事件进度（秒）：驱动垂线、逐行挂上与冷光扫过，播完停在末值。</summary>
+    private float _showTime = ShowEventDuration;
+
     private Tween? _fadeTween;
     private bool _previewRows;
     private bool _hiding;
@@ -107,6 +145,8 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
         }
 
         _time += (float)delta;
+        if (_showTime < ShowEventDuration)
+            _showTime = Mathf.Min(_showTime + (float)delta, ShowEventDuration);
         QueueRedraw();
     }
 
@@ -123,6 +163,8 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
         _hiding = false;
         Visible = true;
         _fadeTween?.Kill();
+        // 事件从头播：垂线 → 逐行挂上 → 冷光扫过。淡入只做整体亮度兜底。
+        _showTime = 0f;
         _fadeTween = CreateTween();
         _fadeTween.TweenMethod(Callable.From<float>(value =>
         {
@@ -166,6 +208,7 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
 
         _fade = 0f;
         _hiding = false;
+        _showTime = 0f;
         Visible = true;
         VfxPreviewSupport.CenterForPreview(this);
         PlayShow();
@@ -227,23 +270,33 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
         var wireX = mirrored ? outer + WireOffset : outer - WireOffset;
         var alpha = Mathf.Lerp(0.88f, 1f, breath);
 
+        // 事件进度：垂线 → 逐行挂上 → 冷光扫过。播完后三个量都停在末值。
+        var drop = EaseOutCubic(Mathf.Clamp(_showTime / DropDuration, 0f, 1f));
+        var sweep = Mathf.Clamp((_showTime - SweepStart) / SweepDuration, 0f, 1f);
+
+        var order = 0;
         foreach (var group in _groups)
         {
             if (group.Mirrored != mirrored) continue;
             foreach (var row in group.Rows)
             {
-                DrawRowFilm(row, mirrored, alpha);
+                var hook = Mathf.Clamp((_showTime - HookStart - order * HookStagger) / HookDuration, 0f, 1f);
+                DrawRowFilm(row, mirrored, alpha, hook, sweep);
+                order++;
             }
         }
 
-        DrawWire(wireX, top, bottom, alpha, shimmerPhase);
+        DrawWire(wireX, top, bottom, alpha, shimmerPhase, drop);
 
+        order = 0;
         foreach (var group in _groups)
         {
             if (group.Mirrored != mirrored) continue;
             foreach (var row in group.Rows)
             {
-                DrawRowTie(row, mirrored, wireX, alpha);
+                var hook = Mathf.Clamp((_showTime - HookStart - order * HookStagger) / HookDuration, 0f, 1f);
+                DrawRowTie(row, mirrored, wireX, alpha, hook);
+                order++;
             }
         }
     }
@@ -253,36 +306,57 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
         return mirrored ? row.End.X : row.Position.X;
     }
 
-    /// <summary>绘制斜切覆膜与顶边冷光。</summary>
-    private void DrawRowFilm(PerformRow row, bool mirrored, float breathScale)
+    /// <summary>绘制斜切覆膜、顶边冷光与斜向冰面高光；hook 是本行的挂上进度。</summary>
+    private void DrawRowFilm(PerformRow row, bool mirrored, float breathScale, float hook, float sweep)
     {
-        PerformRowShape.Fill(this, row.Rect, mirrored, row.Tilt,
-            new Color(FilmColor, FilmAlpha * _fade * breathScale), _quadBuffer);
+        // 挂上瞬间「顿」一下：下沉 3px 再回弹 2px，读成被线拽住。
+        var tug = Mathf.Sin(hook * Mathf.Pi) * 3f;
+        var rect = row.Rect;
+        rect = new Rect2(rect.Position + new Vector2(0f, tug), rect.Size);
 
-        PerformRowShape.GetTopEdge(row.Rect, mirrored, row.Tilt, out var from, out var to);
-        DrawLineGlow(from, to, TieColor, 1f, RimAlpha * _fade * breathScale);
+        PerformRowShape.Fill(this, rect, mirrored, row.Tilt,
+            new Color(FilmColor, FilmAlpha * _fade * breathScale * hook), _quadBuffer);
+
+        PerformRowShape.GetTopEdge(rect, mirrored, row.Tilt, out var from, out var to);
+        DrawLineGlow(from, to, TieColor, 1f, RimAlpha * _fade * breathScale * hook);
+
+        // 斜向冰面高光：一条沿行方向滑过的冷光带，让覆膜读成「冻住」而不是一层灰。
+        var glint = Mathf.PosMod(_time / GlintPeriod + row.Rect.Position.X * 0.004f, 1f);
+        var glintAlpha = GlintAlpha * _fade * breathScale * hook * Mathf.Sin(glint * Mathf.Pi);
+        if (glintAlpha > 0.001f)
+        {
+            var center = Mathf.Lerp(from.X, to.X, glint);
+            var half = 14f;
+            var x0 = Mathf.Clamp(center - half, from.X, to.X);
+            var x1 = Mathf.Clamp(center + half, from.X, to.X);
+            if (x1 - x0 > 1f)
+                DrawLineGlow(new Vector2(x0, from.Y), new Vector2(x1, to.Y), TieColor, 2.4f, glintAlpha);
+        }
+
+        // 冷光扫过：事件里自上而下的一道亮带，扫过之后覆膜留在常驻值。
+        if (sweep is > 0f and < 1f)
+        {
+            var sweepY = Mathf.Lerp(rect.Position.Y - 6f, rect.End.Y + 6f, sweep);
+            var band = 1f - Mathf.Clamp(Mathf.Abs(sweepY - rect.GetCenter().Y) / (rect.Size.Y * 0.9f), 0f, 1f);
+            if (band > 0.01f)
+                PerformRowShape.Fill(this, rect, mirrored, row.Tilt,
+                    new Color(TieColor, 0.34f * band * _fade), _quadBuffer);
+        }
     }
 
-    /// <summary>绘制渐隐提线与下滑高光。</summary>
-    private void DrawWire(float x, float top, float bottom, float breath, float shimmerPhase)
+    /// <summary>绘制提线板、自上而下的提线与下滑高光；drop 是垂下进度。</summary>
+    private void DrawWire(float x, float top, float bottom, float breath, float shimmerPhase, float drop)
     {
         var alpha = WireAlpha * _fade * breath;
         if (alpha <= 0.001f) return;
 
-        var barY = top - WireFadeAbove;
+        var barY = top - BarAboveTop;
+        // 垂线：从提线板位置自上而下落到最终高度。
+        var landedBarY = Mathf.Lerp(barY - 120f, barY, drop);
 
-        const int fadeSteps = 6;
-        for (var i = 0; i < fadeSteps; i++)
-        {
-            var t0 = i / (float)fadeSteps;
-            var t1 = (i + 1) / (float)fadeSteps;
-            DrawLineGlow(
-                new Vector2(x, Mathf.Lerp(barY, top, t0)),
-                new Vector2(x, Mathf.Lerp(barY, top, t1)),
-                WireColor, WireWidth, alpha * Mathf.Lerp(0.03f, 0.9f, t1 * t1), cord: true);
-        }
-
-        DrawLineGlow(new Vector2(x, top), new Vector2(x, bottom), WireColor, WireWidth, alpha, cord: true);
+        DrawLineGlow(new Vector2(x, landedBarY - WireStubAbove), new Vector2(x, landedBarY),
+            WireColor, WireWidth, alpha * drop, cord: true);
+        DrawLineGlow(new Vector2(x, landedBarY), new Vector2(x, bottom), WireColor, WireWidth, alpha, cord: true);
 
         const int tailSteps = 2;
         for (var i = 0; i < tailSteps; i++)
@@ -295,6 +369,8 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
                 WireColor, WireWidth, alpha * Mathf.Lerp(0.55f, 0.05f, t1), cord: true);
         }
 
+        DrawBar(x, landedBarY, alpha * drop);
+
         var progress = Mathf.PosMod(_time / ShimmerPeriod + shimmerPhase, 1f);
         var shimmerAlpha = alpha * 0.30f * Mathf.Sin(progress * Mathf.Pi);
         if (shimmerAlpha <= 0.001f) return;
@@ -305,25 +381,48 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
             TieColor, WireWidth * 1.8f, shimmerAlpha);
     }
 
-    /// <summary>绘制斜向吊线与环结，钩点跟随斜切顶边。</summary>
-    private void DrawRowTie(PerformRow row, bool mirrored, float wireX, float breath)
+    /// <summary>提线板：深紫横木 + 冷白亮边，给提线一个来处。</summary>
+    private void DrawBar(float x, float y, float alpha)
     {
+        if (alpha <= 0.001f) return;
+
+        var half = new Vector2(BarWidth * 0.5f, BarHeight * 0.5f);
+        var rect = new Rect2(new Vector2(x, y) - half, half * 2f);
+        DrawRect(rect, new Color(BarColor, Mathf.Min(1f, alpha * 1.1f)));
+        DrawRect(rect, new Color(TieColor, alpha * 0.85f), false, 1.4f);
+        // 上缘受光：横木有厚度才读成木条而不是色块。
+        DrawLine(new Vector2(rect.Position.X, rect.Position.Y + 0.7f),
+            new Vector2(rect.End.X, rect.Position.Y + 0.7f),
+            new Color(TieColor, alpha * 0.9f), 1.2f, true);
+    }
+
+    /// <summary>绘制斜向吊线与环结，钩点跟随斜切顶边；hook 是本行挂上进度。</summary>
+    private void DrawRowTie(PerformRow row, bool mirrored, float wireX, float breath, float hook)
+    {
+        if (hook <= 0f) return;
+
         var rect = row.Rect;
         var shift = PerformRowShape.TopShift(rect);
         var top = rect.Position.Y;
-        var hook = new Vector2(
+        var hookPoint = new Vector2(
             mirrored ? rect.End.X - shift - TieInset : rect.Position.X + shift + TieInset, top + 1f);
 
         var angle = PerformRowShape.VisualTilt(row.Tilt, mirrored);
         if (Mathf.Abs(angle) > 0.0001f)
         {
             var pivot = PerformRowShape.HangPivot(rect, mirrored);
-            hook = pivot + (hook - pivot).Rotated(angle);
+            hookPoint = pivot + (hookPoint - pivot).Rotated(angle);
         }
 
+        // 吊线从提线往钩点长过去：挂上是一个动作，不是一起出现。
+        var anchor = new Vector2(wireX, hookPoint.Y - TieDrop);
+        var tip = anchor.Lerp(hookPoint, EaseOutCubic(hook));
         var alpha = TieAlpha * _fade * breath;
-        DrawLineGlow(new Vector2(wireX, hook.Y - TieDrop), hook, TieColor, TieWidth, alpha, cord: true);
-        DrawKnot(hook.X, hook.Y, KnotAlpha * _fade * breath);
+        DrawLineGlow(anchor, tip, TieColor, TieWidth, alpha, cord: true);
+
+        // 挂上的那一下闪一次冷白。
+        var flash = 1f - Mathf.Clamp((hook - 0.7f) / 0.3f, 0f, 1f);
+        DrawKnot(tip.X, tip.Y, KnotAlpha * _fade * breath * hook, flash);
     }
 
     /// <summary>静态发光参数，避免逐帧分配。</summary>
@@ -358,15 +457,18 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
         }
     }
 
-    /// <summary>绘制环结，避免实心菱形被读成箭头。</summary>
-    private void DrawKnot(float x, float y, float alpha)
+    /// <summary>绘制环结，避免实心菱形被读成箭头；flash 是挂上瞬间的冷白闪光。</summary>
+    private void DrawKnot(float x, float y, float alpha, float flash = 0f)
     {
         if (alpha <= 0.001f) return;
 
         var center = new Vector2(x, y);
         var color = new Color(KnotColor, Mathf.Min(1f, alpha * 1.15f));
-        DrawArc(center, KnotSize, 0f, Mathf.Tau, 12, color, 1.3f, true);
+        DrawArc(center, KnotSize, 0f, Mathf.Tau, 16, color, 1.6f, true);
         DrawCircle(center, KnotSize * 0.34f, new Color(KnotColor, alpha * 0.9f));
+
+        if (flash > 0.01f)
+            DrawCircle(center, KnotSize + 6f * flash, new Color(TieColor, 0.55f * flash * alpha));
     }
 
     /// <summary>按 NPerformArea 几何生成预览行；布局变化时需同步。</summary>
@@ -427,4 +529,6 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
             }
         }
     }
+
+    private static float EaseOutCubic(float x) => 1f - Mathf.Pow(1f - x, 3f);
 }

@@ -23,19 +23,37 @@ public partial class MutsumiGroupActivationVfx : Node2D, IPerformAreaActivationV
 
     private const float LifeTime = OneShotLifeTimeSeconds;
     private const float RowsLitDuration = 0.12f;
-    private const float ThreadGrowDuration = 0.18f;
     private const float RingDuration = 0.128f;
-    private const float StarDuration = 0.104f;
-    private const float PulseStart = 0.10f;
-    private const float PulseEnd = 0.36f;
-    private const float ThreadAlpha = 0.42f;
-    private const float RowsHoldAlpha = 0.62f;
+    private const float FlareDuration = 0.12f;
+
+    /// <summary>亮斑沿提线从命中框中心拨到分组的时长与到达后的余振时长。</summary>
+    private const float FlickDuration = 0.12f;
+
+    private const float FlickRingDuration = 0.20f;
+
+    private const float FlickRingAmplitude = 3f;
+
+    /// <summary>亮斑与闪光尺寸（px）。</summary>
+    private const float FlickSize = 14f;
+
+    private const float FlareStartSize = 90f;
+
+    private const float FlareEndSize = 130f;
+
+    /// <summary>常驻层：提线 2.6px α0.7，行填充 α0.28 + 描边 3px α0.95。</summary>
+    private const float ThreadAlpha = 0.70f;
+
+    private const float ThreadWidth = 2.6f;
+
+    private const float RowsFillAlpha = 0.28f;
+
+    private const float RowsOutlineAlpha = 0.95f;
+
+    private const float RowsOutlineWidth = 3f;
+
     private const float BreathPeriod = 1.8f;
     private const float RingStartSize = 62f;
     private const float RingEndSize = 104f;
-    private const float StarStartSize = 96f;
-    private const float StarEndSize = 128f;
-    private const float PulseSize = 54f;
 
     private readonly Dictionary<PerformChord, PerformActivationGroup> _active = [];
     private PerformActivationGroup? _shot;
@@ -52,9 +70,11 @@ public partial class MutsumiGroupActivationVfx : Node2D, IPerformAreaActivationV
 
     private float _time;
     private Texture2D? _ringTexture;
-    private Texture2D? _starTexture;
-    private Texture2D? _glintTexture;
+    private Texture2D? _flareTexture;
     private bool _previewRows;
+
+    /// <summary>常驻描边与提线统一冷白：和弦色只进填充，C / F / G 靠位置 + 填充区分。</summary>
+    private static readonly Color NeutralRimColor = new("#ded8f6");
 
     [Export]
     public bool Play
@@ -74,10 +94,8 @@ public partial class MutsumiGroupActivationVfx : Node2D, IPerformAreaActivationV
     {
         _ringTexture = BangDreamPreloadManager.GetTexture2D(
             "res://BangDreamInSpire/images/vfx/whiteRing.png");
-        _starTexture = BangDreamPreloadManager.GetTexture2D(
-            "res://BangDreamInSpire/images/vfx/star_322.png");
-        _glintTexture = BangDreamPreloadManager.GetTexture2D(
-            "res://BangDreamInSpire/images/vfx/star_270_1.png");
+        _flareTexture = BangDreamPreloadManager.GetTexture2D(
+            "res://images/vfx/common/common_clean_flare_1.png");
 
         if (VfxPreviewSupport.IsPreviewRun(this))
         {
@@ -168,9 +186,9 @@ public partial class MutsumiGroupActivationVfx : Node2D, IPerformAreaActivationV
         foreach (var state in _active.Values)
         {
             var color = PerformChordColors.ColorOf(state.Group);
-            DrawRowsLit(state.Rows, state.Mirrored, Mathf.Lerp(RowsHoldAlpha * 0.85f, RowsHoldAlpha, breath),
-                1f, color);
-            DrawThread(state.BadgeCenter, state.TargetCenter, Mathf.Lerp(ThreadAlpha * 0.9f, ThreadAlpha, breath), 1f, color);
+            var pulse = Mathf.Lerp(0.9f, 1f, breath);
+            DrawRowsLit(state.Rows, state.Mirrored, pulse, 1f, color);
+            DrawThread(state.BadgeCenter, state.TargetCenter, ThreadAlpha * pulse, 1f, color);
         }
 
         if (_previewRows)
@@ -184,18 +202,29 @@ public partial class MutsumiGroupActivationVfx : Node2D, IPerformAreaActivationV
         }
 
         var shot = _shot.Value;
-        var rowsLit = Mathf.Clamp(_shotElapsed / RowsLitDuration, 0f, 1f);
-        var grow = Mathf.Clamp(_shotElapsed / ThreadGrowDuration, 0f, 1f);
         var shotColor = PerformChordColors.ColorOf(shot.Group);
+
+        // 一次性：亮斑沿提线从命中框中心拨到分组，到达后行才逐行点亮。
+        var flick = Mathf.Clamp(_shotElapsed / FlickDuration, 0f, 1f);
+        var arrived = _shotElapsed >= FlickDuration;
+        var rowsLit = arrived
+            ? Mathf.Clamp((_shotElapsed - FlickDuration) / RowsLitDuration, 0f, 1f)
+            : 0f;
+
+        DrawThread(shot.BadgeCenter, shot.TargetCenter, 1f, flick, shotColor, ring: arrived);
+        if (!arrived)
+        {
+            DrawFlick(shot.TargetCenter, shot.BadgeCenter, flick);
+            return;
+        }
+
         DrawRowsLit(shot.Rows, shot.Mirrored, 1f, rowsLit, shotColor, highlight: true);
-        DrawThread(shot.BadgeCenter, shot.TargetCenter, grow, grow, shotColor);
         DrawSweep(shot.Rows, _shotElapsed);
         DrawRing(shot.BadgeCenter);
-        DrawStar(shot.BadgeCenter);
-        DrawPulse(shot.BadgeCenter, shot.TargetCenter);
+        DrawFlare(shot.BadgeCenter);
     }
 
-    /// <summary>按斜切四边形绘制行，避免矩形角越界。</summary>
+    /// <summary>按斜切四边形绘制行：填充用和弦色、描边统一冷白，亮了几组一眼可读。</summary>
     private void DrawRowsLit(PerformRow[] rows, bool mirrored, float alpha, float progress, Color color,
         bool highlight = false)
     {
@@ -208,18 +237,17 @@ public partial class MutsumiGroupActivationVfx : Node2D, IPerformAreaActivationV
         for (var i = 0; i < rows.Length && i < count; i++)
         {
             var row = rows[i];
-            if (highlight)
-            {
-                PerformRowShape.Fill(this, row.Rect, mirrored, row.Tilt,
-                    new Color(color, 0.22f * alpha), _quadBuffer);
-            }
+            // 填充让「已激活」读得出来：只靠 2.2px 描边时四组里亮了几组要凑近看。
+            PerformRowShape.Fill(this, row.Rect, mirrored, row.Tilt,
+                new Color(color, RowsFillAlpha * alpha * (highlight ? 1.5f : 1f)), _quadBuffer);
 
             PerformRowShape.Outline(this, row.Rect, mirrored, row.Tilt,
-                new Color(color, 0.9f * alpha), 2.2f, _outlineBuffer);
+                new Color(NeutralRimColor, RowsOutlineAlpha * alpha), RowsOutlineWidth, _outlineBuffer);
         }
     }
 
-    private void DrawThread(Vector2 from, Vector2 to, float alpha, float progress, Color color)
+    /// <summary>提线：ring 为真时到达后横向余振，读成被拨过去的弦。</summary>
+    private void DrawThread(Vector2 from, Vector2 to, float alpha, float progress, Color color, bool ring = false)
     {
         if (alpha <= 0.001f || progress <= 0.001f)
         {
@@ -229,13 +257,30 @@ public partial class MutsumiGroupActivationVfx : Node2D, IPerformAreaActivationV
         var end = from.Lerp(to, progress);
         var mid = from.Lerp(to, 0.5f);
         mid += new Vector2(0f, 2f);
+        if (ring)
+        {
+            var ringT = Mathf.Clamp((_shotElapsed - FlickDuration) / FlickRingDuration, 0f, 1f);
+            var sway = Mathf.Sin(ringT * Mathf.Tau * 3f) * FlickRingAmplitude * (1f - ringT);
+            mid += new Vector2(sway, 0f);
+        }
+
         _threadBuffer[0] = from;
         _threadBuffer[1] = mid;
         _threadBuffer[2] = end;
         foreach (var (width, scale) in GlowPasses)
         {
-            DrawPolyline(_threadBuffer, new Color(color, Mathf.Min(1f, alpha * scale)), width, true);
+            DrawPolyline(_threadBuffer, new Color(NeutralRimColor, Mathf.Min(1f, alpha * scale)),
+                width * ThreadWidth / 2f, true);
         }
+    }
+
+    /// <summary>拨过去的亮斑：从命中框中心沿提线跑到分组。</summary>
+    private void DrawFlick(Vector2 from, Vector2 to, float progress)
+    {
+        var pos = from.Lerp(to, EaseInQuad(progress));
+        var alpha = Mathf.Sin(Mathf.Clamp(progress, 0f, 1f) * Mathf.Pi) * 0.6f + 0.4f;
+        DrawCircle(pos, FlickSize * 0.5f, new Color(NeutralRimColor, alpha * 0.9f));
+        DrawCircle(pos, FlickSize * 1.4f, new Color(NeutralRimColor, alpha * 0.22f));
     }
 
     private void DrawSweep(PerformRow[] rows, float elapsed)
@@ -289,38 +334,25 @@ public partial class MutsumiGroupActivationVfx : Node2D, IPerformAreaActivationV
             new Color(color, 0.9f * (1f - t)));
     }
 
-    private void DrawStar(Vector2 center)
+    /// <summary>脉冲到达的那一下：四芒星闪光，替代原先的星 + 光点两层。</summary>
+    private void DrawFlare(Vector2 center)
     {
-        if (_starTexture == null) return;
+        if (_flareTexture == null) return;
 
-        const float start = LifeTime * 0.02f;
-        const float end = LifeTime * 0.26f;
-        if (_shotElapsed < start || _shotElapsed > end) return;
+        var start = FlickDuration;
+        var t = Mathf.Clamp((_shotElapsed - start) / FlareDuration, 0f, 1f);
+        if (_shotElapsed < start || t >= 1f) return;
 
-        var t = (_shotElapsed - start) / (end - start);
-        var size = Mathf.Lerp(StarStartSize, StarEndSize, t);
-        var color = _shot?.Group is { } group ? PerformChordColors.ColorOf(group) : new Color("#ded8f6");
-        DrawSetTransform(center, Mathf.DegToRad(8f * t), Vector2.One);
-        DrawTextureRect(_starTexture, new Rect2(new Vector2(-size, -size) / 2f, new Vector2(size, size)),
-            false, new Color(color, 0.85f * (1f - t)));
-        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        var size = Mathf.Lerp(FlareStartSize, FlareEndSize, EaseOutCubic(t));
+        var color = _shot?.Group is { } group ? PerformChordColors.ColorOf(group) : NeutralRimColor;
+        DrawTextureRect(_flareTexture,
+            new Rect2(center - new Vector2(size, size) / 2f, new Vector2(size, size)), false,
+            new Color(color, 0.95f * (1f - t * t)));
     }
 
-    private void DrawPulse(Vector2 from, Vector2 to)
-    {
-        if (_glintTexture == null || !_shot.HasValue) return;
+    private static float EaseOutCubic(float x) => 1f - Mathf.Pow(1f - x, 3f);
 
-        var start = LifeTime * PulseStart;
-        var end = LifeTime * PulseEnd;
-        if (_shotElapsed < start) return;
-
-        var t = Mathf.Clamp((_shotElapsed - start) / (end - start), 0f, 1f);
-        var pos = from.Lerp(to, t);
-        var alpha = (1f - t) * 0.9f;
-        DrawTextureRect(_glintTexture,
-            new Rect2(pos - new Vector2(PulseSize, PulseSize) / 2f, new Vector2(PulseSize, PulseSize)),
-            false, new Color(1f, 1f, 1f, alpha));
-    }
+    private static float EaseInQuad(float x) => x * x;
 
     private List<PerformActivationGroup> BuildPreviewStates()
     {

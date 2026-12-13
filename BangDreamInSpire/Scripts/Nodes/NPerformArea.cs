@@ -94,6 +94,9 @@ public partial class NPerformArea : Control, IPerformArea
 
     // 核心只计算布局；冻结与激活表现由内容模组通过 PerformAreaVisuals 注册。
     private IPerformAreaFreezeVisual? _freezeVfx;
+
+    /// <summary>正在淡出的上一份冻结件：解冻淡出期间再冻结时必须先清掉它，否则两层会叠在一起。</summary>
+    private IPerformAreaFreezeVisual? _retiringFreezeVfx;
     private IPerformAreaActivationVisual? _activationVfx;
     private bool _isFrozen;
     private PerformChord _activatedGroups = PerformChord.None;
@@ -877,6 +880,8 @@ public partial class NPerformArea : Control, IPerformArea
             if (_freezeVfx != null && GodotObject.IsInstanceValid(_freezeVfx.View))
             {
                 _freezeVfx.PlayHide();
+                // 淡出还没播完就再次冻结时，新旧两份会叠在一起：把淡出中的这份留作待清理。
+                _retiringFreezeVfx = _freezeVfx;
             }
 
             _freezeVfx = null;
@@ -891,6 +896,7 @@ public partial class NPerformArea : Control, IPerformArea
 
         if (_freezeVfx == null || !GodotObject.IsInstanceValid(_freezeVfx.View))
         {
+            ReleaseRetiringFreezeVfx();
             _freezeVfx = PerformAreaVisuals.CreateFreezeVisual();
             if (_freezeVfx == null)
             {
@@ -904,6 +910,17 @@ public partial class NPerformArea : Control, IPerformArea
         }
 
         _freezeVfx.SetGroups(groups);
+    }
+
+    /// <summary>清掉仍在淡出的上一份冻结件。</summary>
+    private void ReleaseRetiringFreezeVfx()
+    {
+        if (_retiringFreezeVfx == null)
+            return;
+
+        if (GodotObject.IsInstanceValid(_retiringFreezeVfx.View))
+            _retiringFreezeVfx.View.QueueFreeSafely();
+        _retiringFreezeVfx = null;
     }
 
     private List<PerformRowGroup> BuildFreezeGroups()
