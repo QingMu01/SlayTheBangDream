@@ -15,10 +15,18 @@ public partial class PerformFlashVfx : Node2D
     private static readonly Vector2 DesignSlotSize = new(160f, 50f);
 
     private const float SweepDuration = 0.45f;
-    private const float TotalDuration = 1f;
-    private const float SweepAlpha = 0.7f;
-    private const float GlintLifetime = 0.38f;
-    private const float ShardLifetime = 0.52f;
+
+    /// <summary>整幕时长压到 0.7s：1.0s 的尾巴在和弦逐槽演奏时会叠多层。</summary>
+    private const float TotalDuration = 0.7f;
+    private const float GlintLifetime = 0.30f;
+    private const float ShardLifetime = 0.40f;
+
+    /// <summary>灰色默认槽提亮得更少：灰槽被洗白就看不出「这张牌被奏响」了。</summary>
+    private static readonly Color NeutralSlotColor = new("#9d9d9d");
+
+    /// <summary>扫光带的不透明度：可导出，场景里的基准值不再被运行期常量覆盖。</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")]
+    public float SweepAlpha { get; set; } = 0.7f;
 
     private ColorRect? _sweepLight;
     private bool _sweepBaseVisible;
@@ -86,6 +94,8 @@ public partial class PerformFlashVfx : Node2D
     {
         _sweepLight = GetNode<ColorRect>("SweepLight");
         _sweepBaseVisible = _sweepLight.Visible;
+        // 扫光带的不透明度以场景基准为准，不再被运行期常量覆盖（指南铁律一）。
+        SweepAlpha = _sweepLight.Color.A;
         _glowDust = GetNode<GpuParticles2D>("GlowDust");
         _dustBaseAmount = _glowDust.Amount;
         _dustBaseVisibilityRect = _glowDust.VisibilityRect;
@@ -164,10 +174,10 @@ public partial class PerformFlashVfx : Node2D
     /// <summary>反解单个亮点被扫到的时刻。</summary>
     private float ResolveSweepDelay(Vector2 designPosition)
     {
-        if (_sweepLight == null)
+        // 材质换成非 shader 时无从反解带的几何：退回 0，让亮点跟着扫光起点一起出。
+        if (_sweepLight?.Material is not ShaderMaterial material)
             return 0f;
 
-        var material = (ShaderMaterial)_sweepLight.Material;
         var slope = material.GetShaderParameter("slant_slope").AsSingle();
         var softness = material.GetShaderParameter("edge_softness").AsSingle();
         var size = _sweepLight.Size;
@@ -268,18 +278,25 @@ public partial class PerformFlashVfx : Node2D
     {
         if (_sweepLight != null)
         {
-            var sweepColor = _flashColor.Lightened(0.35f);
+            // 灰槽单独降一档提亮：灰色被洗白就读不出「这张牌被奏响」。
+            var neutral = IsNeutralSlot(_flashColor);
+            var sweepColor = _flashColor.Lightened(neutral ? 0.12f : 0.35f);
             sweepColor.A = SweepAlpha;
             _sweepLight.Color = sweepColor;
         }
 
         // 使用实例着色避免修改共享材质。
         var tint = new Color(_flashColor.R, _flashColor.G, _flashColor.B);
+        var accentLift = IsNeutralSlot(_flashColor) ? 0.18f : 0.38f;
         foreach (var accent in _glints)
             accent.Sprite.SelfModulate = tint.Lightened(0.72f);
         foreach (var accent in _shards)
-            accent.Sprite.SelfModulate = tint.Lightened(0.38f);
+            accent.Sprite.SelfModulate = tint.Lightened(accentLift);
         if (_glowDust != null)
-            _glowDust.SelfModulate = tint.Lightened(0.6f);
+            _glowDust.SelfModulate = tint.Lightened(IsNeutralSlot(_flashColor) ? 0.30f : 0.6f);
     }
+
+    /// <summary>默认槽位的灰：与任何带色槽位区分开，单独控制提亮比例。</summary>
+    private static bool IsNeutralSlot(Color color) =>
+        color.IsEqualApprox(NeutralSlotColor);
 }

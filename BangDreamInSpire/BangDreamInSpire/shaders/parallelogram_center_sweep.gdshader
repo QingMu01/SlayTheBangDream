@@ -44,6 +44,8 @@ void fragment() {
 
     vec4 texture_color = texture(TEXTURE, UV);
     COLOR = texture_color * vertex_color;
-    COLOR.rgb *= 1.0 + glow_mask;
+    // 带的中心向白色插值而不是把 rgb 乘 2：LDR 画布上逐通道截断会把 #d30150 提成亮品红、
+    // 把 #7799CC 提成纯白，色相直接跑掉。插值保持色相，只有中心真正发白。
+    COLOR.rgb = mix(COLOR.rgb, vec3(1.0), glow_mask * 0.35);
     COLOR.a *= mask * band_mask;
 }
