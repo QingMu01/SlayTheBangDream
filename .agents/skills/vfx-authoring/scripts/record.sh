@@ -98,6 +98,11 @@ if [[ "$SCENE" == "res://Studio/vfx_studio.tscn" ]]; then
     if ((GODOT_EXIT != 0 || FRAME_COUNT != FRAMES)) || ! grep -Fq '[studio] ready' "$REC/godot.log"; then
         die "舞台未就绪或帧数不足，详见 $REC/godot.log"
     fi
+    # 窗口停止绘制时 Movie Maker 可能用末帧填满输出目录。
+    RENDERED=$(awk '/^[0-9]+ frames at [0-9]+ FPS/ { print $1 }' "$REC/godot.log")
+    if [[ -n "$RENDERED" && "$RENDERED" != "$FRAMES" ]]; then
+        die "引擎实际绘制了 $RENDERED/$FRAMES 帧，请保持录制窗口可见并重试"
+    fi
     if awk '/ERROR:/ && !/Error opening file .res:\/\/icon\.svg./ { failed=1 } END { exit !failed }' "$REC/godot.log"; then
         die "舞台渲染出错，详见 $REC/godot.log"
     fi

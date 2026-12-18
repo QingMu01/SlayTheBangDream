@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from studio_assets import load_clip
+
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "BangDreamInSpire"
 SCRATCH = ROOT / ".scratch/vfx/studio"
@@ -19,7 +21,12 @@ def main():
     parser.add_argument("mode", choices=["preview", "check", "record"])
     parser.add_argument("preset", nargs="?", default="standard", help="standard、surge 或 JSON 路径")
     parser.add_argument("--layout", type=Path, help="vfxtest capture 输出的布局 JSON")
-    parser.add_argument("--effect", help="用单个特效替换时间轴")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--effect", help="用单个特效替换时间轴")
+    selection.add_argument("--asset", type=Path, help=".scratch/vfx 内的本地原图或版本 JSON")
+    parser.add_argument("--sequence", help="素材序列名")
+    parser.add_argument("--item", type=int, help="导出清单项，0 起始")
+    parser.add_argument("--scale", type=float, help="单个事件的缩放")
     parser.add_argument("--from", dest="origin", help="单个特效的起点")
     parser.add_argument("--target", help="单个特效的定位点")
     parser.add_argument("--layer", choices=["back", "front", "overlay"])
@@ -48,10 +55,19 @@ def main():
             config[key] = layout[key]
     if args.effect:
         config["timeline"] = [{"effect": args.effect}]
-    if args.origin or args.target or args.layer or args.set or args.hide_node:
+    if args.asset:
+        config["timeline"] = [{"asset": args.asset.resolve()}]
+    overrides = (args.origin, args.target, args.layer, args.scale, args.sequence, args.item)
+    if any(value is not None for value in overrides) or args.set or args.hide_node:
         if len(config["timeline"]) != 1:
             parser.error("多事件预设请在 JSON 中指定各事件参数，或用 --effect 选择单个特效")
         event = config["timeline"][0]
+        if args.scale is not None:
+            event["scale"] = args.scale
+        if args.sequence is not None:
+            event["sequence"] = args.sequence
+        if args.item is not None:
+            event["item"] = args.item
         if args.origin:
             event["from"] = args.origin
         if args.hide_node:
@@ -65,6 +81,11 @@ def main():
             if not sep or not name:
                 parser.error("--set 需要 参数=JSON值")
             event.setdefault("set", {})[name] = json.loads(raw)
+    for event in config["timeline"]:
+        if "asset" in event:
+            event["clip"] = load_clip(event.pop("asset"), event.pop("sequence", None), event.pop("item", None))
+        elif "sequence" in event or "item" in event:
+            parser.error("序列与清单项仅适用于本地素材")
     if args.hide:
         config["hide"] = args.hide.split(",")
     if args.guides:
@@ -78,6 +99,7 @@ def main():
     frames = math.ceil(duration * args.fps / speed)
     SCRATCH.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix=path.stem + "-", dir=SCRATCH))
+    config["fixed_fps"] = 0 if args.mode == "preview" else args.fps
     if args.mode == "record":
         config["loop"] = False
     resolved = run / "preset.json"
@@ -112,5 +134,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, KeyError, ValueError, TypeError, subprocess.CalledProcessError) as error:
+    except (OSError, LookupError, ValueError, TypeError, AttributeError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"[studio] {error}") from None

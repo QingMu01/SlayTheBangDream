@@ -12,7 +12,7 @@ public partial class VfxStudio : Node2D
 {
     private StageSettings _settings = null!;
     private StageLayout _layout = null!;
-    private readonly List<(Cue Cue, PackedScene Scene, PackedScene? Impact)> _events = [];
+    private readonly List<(Cue Cue, Func<CanvasItem> Create, PackedScene? Impact)> _events = [];
     private readonly List<CanvasItem> _instances = [];
     private int _next;
     private double _time;
@@ -31,8 +31,11 @@ public partial class VfxStudio : Node2D
             _layout = new StageLayout(this, _settings);
             foreach (var cue in _settings.Timeline.OrderBy(c => c.At))
             {
-                _events.Add((cue, LoadEffect(cue.Effect), cue.OnHit == null ? null : LoadEffect(cue.OnHit)));
+                var create = cue.Clip?.Prepare() ?? LoadFactory(cue.Effect!);
+                _events.Add((cue, create, cue.OnHit == null ? null : LoadEffect(cue.OnHit)));
             }
+            // 非 60 FPS 录制时，物理帧抖动补偿会把图集的换帧点推迟一帧。
+            if (_settings.FixedFps > 0) Engine.PhysicsTicksPerSecond = _settings.FixedFps;
             Engine.TimeScale = _settings.Speed;
             GD.Print($"[studio] ready {GetViewportRect().Size} HDR={GetViewport().UseHdr2D}");
             PlayDueEvents();
@@ -41,6 +44,12 @@ public partial class VfxStudio : Node2D
         {
             Fail(ex);
         }
+    }
+
+    private static Func<CanvasItem> LoadFactory(string effect)
+    {
+        var scene = LoadEffect(effect);
+        return () => scene.Instantiate<CanvasItem>();
     }
 
     private static PackedScene LoadEffect(string effect)
@@ -132,27 +141,31 @@ public partial class VfxStudio : Node2D
     {
         while (_next < _events.Count && _events[_next].Cue.At <= _time + 0.000001)
         {
-            var (cue, scene, impact) = _events[_next++];
-            Spawn(cue, scene, impact);
+            var (cue, create, impact) = _events[_next++];
+            Spawn(cue, create, impact);
         }
     }
 
-    private void Spawn(Cue cue, PackedScene scene, PackedScene? impact)
+    private void Spawn(Cue cue, Func<CanvasItem> create, PackedScene? impact)
     {
         var layer = _layout.Layer(cue.Layer);
         var start = _layout.Point(cue.From);
         var target = _layout.Point(cue.Target);
         if (cue.Layer is not ("front" or "back" or "overlay"))
             throw new ArgumentException($"未知特效层 {cue.Layer}");
-        var effect = scene.Instantiate<CanvasItem>();
+        var effect = create();
         _instances.Add(effect);
         var point = layer.ToLocal(target);
         if (effect is Node2D node)
+        {
             node.Position = point;
+            node.Scale *= cue.Scale;
+        }
         else if (effect is NWeaknessBreakVfx weakness)
             weakness.ConfigurePreview(point, _layout.Size(cue.Target));
         else if (effect is Control control)
             control.Position = point;
+        if (effect is Control ui) ui.Scale *= cue.Scale;
         ApplyOverrides(effect, cue.Set);
         if (effect is Node2D vfx) Configure(vfx, cue, start, target);
         // 舞台没有战斗句柄持有命中上下文，实例退出时即可释放。
@@ -165,7 +178,7 @@ public partial class VfxStudio : Node2D
             var next = new Cue { Effect = cue.OnHit!, From = cue.From, Target = cue.Target, Layer = cue.Layer };
             flying.HitTriggered += _ =>
             {
-                try { Spawn(next, impact, null); }
+                try { Spawn(next, () => impact.Instantiate<CanvasItem>(), null); }
                 catch (Exception ex) { Fail(ex); }
             };
         }
@@ -183,7 +196,7 @@ public partial class VfxStudio : Node2D
             orbit.Initialize(orbit.PreviewAmount);
             orbit.GetNode<Node2D>("%BackDisplay").Reparent(_layout.Layer("back"));
         }
-        GD.Print($"[studio] t={_time:F3} {cue.Effect} {start} -> {target}");
+        GD.Print($"[studio] t={_time:F3} {cue.Effect ?? "clip"} {start} -> {target}");
     }
 
     private void Configure(Node2D effect, Cue cue, Vector2 start, Vector2 target)

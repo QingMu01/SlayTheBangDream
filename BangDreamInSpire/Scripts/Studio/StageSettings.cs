@@ -25,7 +25,9 @@ internal sealed record Actor
 internal sealed record Cue
 {
     public double At { get; init; }
-    public string Effect { get; init; } = "music_crystal_hit_vfx";
+    public string? Effect { get; init; }
+    public ClipSettings? Clip { get; init; }
+    public float Scale { get; init; } = 1;
     public string? OnHit { get; init; }
     public string From { get; init; } = "player";
     public string Target { get; init; } = "enemy0";
@@ -45,6 +47,7 @@ internal sealed record StageSettings
     public float Zoom { get; init; } = 1;
     public bool Guides { get; init; }
     public bool Loop { get; init; } = true;
+    public int FixedFps { get; init; }
     public double Duration { get; init; } = 2.5;
     public double Speed { get; init; } = 1;
     public string[] Hide { get; init; } = [];
@@ -55,7 +58,7 @@ internal sealed record StageSettings
         Skeleton = "res://animations/characters/ironclad/ironclad_skel_data.tres", VisualOffset = new(5, -19)
     };
     public Actor[] Enemies { get; init; } = [new()];
-    public Cue[] Timeline { get; init; } = [new()];
+    public Cue[] Timeline { get; init; } = [];
 
     public static StageSettings Read()
     {
@@ -72,6 +75,13 @@ internal sealed record StageSettings
             settings.Speed <= 0 || settings.Zoom <= 0 || settings.Duration <= 0 ||
             settings.Timeline.Length == 0 || settings.Timeline.Any(c => c.At < 0 || c.At >= settings.Duration))
             throw new JsonException("速度、缩放、时长须为正数，时间轴至少有一个事件且均位于播放区间内");
+        foreach (var cue in settings.Timeline)
+        {
+            if ((cue.Effect == null) == (cue.Clip == null) || cue.Scale <= 0)
+                throw new JsonException("事件需要一个特效或素材，缩放须为正数");
+            if (cue.Clip != null && (cue.OnHit != null || cue.Set.Count > 0 || cue.Hide.Length > 0))
+                throw new JsonException("原图和序列仅支持定位、分层和缩放");
+        }
         foreach (var actor in settings.Enemies.Append(settings.Player))
             if (actor.Size.X <= 0 || actor.Size.Y <= 0 || actor.Scale <= 0)
                 throw new JsonException("角色尺寸与缩放须为正数");
