@@ -16,7 +16,7 @@
 #   -o, --out     输出 mp4 路径，默认 .scratch/vfx/out/<场景名>.mp4
 #   -c, --crop    ffmpeg crop 参数，如 "760:760:580:160"
 #       --gif     额外合成 gif
-#       --godot   Godot 可执行文件路径；默认读 Directory.Build.props 的 <GodotExe>
+#       --godot   Godot 可执行文件路径，默认通过 MSBuild 解析
 #       --        将后续参数作为 Godot 场景参数传入
 #       --encoder 视频编码器；默认按 libx264 → libopenh264 → mpeg4 挑第一个可用的
 #
@@ -28,7 +28,7 @@ FPS=60
 OUT=""
 CROP=""
 GIF=0
-GODOT=""
+GODOT="${GODOT:-}"
 ENCODER=""
 SCENE_ARGS=()
 
@@ -55,17 +55,14 @@ REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 PROJECT_DIR="$REPO/BangDreamInSpire"
 [[ -d "$PROJECT_DIR" ]] || die "找不到工程目录：$PROJECT_DIR"
 
-# Godot 路径：--godot > $GODOT 环境变量 > Directory.Build.props 的 <GodotExe> > PATH
-if [[ -z "$GODOT" ]]; then
-    GODOT="${GODOT:-}"
-fi
-if [[ -z "$GODOT" && -f "$REPO/Directory.Build.props" ]]; then
-    GODOT="$(sed -n 's:.*<GodotExe>\(.*\)</GodotExe>.*:\1:p' "$REPO/Directory.Build.props" | head -n1)"
+# 带条件的 GodotExe 和本机覆盖需要由 MSBuild 求值。
+if [[ -z "$GODOT" ]] && command -v dotnet >/dev/null 2>&1; then
+    GODOT="$(dotnet msbuild "$PROJECT_DIR/BangDreamInSpire.csproj" -getProperty:GodotExe)" || GODOT=""
 fi
 if [[ -z "$GODOT" ]]; then
-    GODOT="$(command -v godot || true)"
+    GODOT="${GODOT_EXE:-$(command -v godot || true)}"
 fi
-[[ -n "$GODOT" && -x "$GODOT" ]] || die "找不到 Godot（用 --godot 指定，或在 Directory.Build.props 配 <GodotExe>）"
+[[ -n "$GODOT" && -x "$GODOT" ]] || die "找不到 Godot，请用 --godot 指定或检查项目的 GodotExe"
 
 SLUG="$(basename "$SCENE" .tscn)"
 STAMP="$(date +%Y%m%d-%H%M%S)"

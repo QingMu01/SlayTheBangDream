@@ -4,9 +4,11 @@ import argparse
 import json
 import math
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 from studio_assets import load_clip
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,10 +18,10 @@ SCENE = "res://Studio/vfx_studio.tscn"
 RECORDER = ROOT / ".agents/skills/vfx-authoring/scripts/record.sh"
 
 
-def main():
+def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["preview", "check", "record"])
-    parser.add_argument("preset", nargs="?", default="standard", help="standard、surge 或 JSON 路径")
+    parser.add_argument("presets", nargs="*", default=["standard"], help="standard、surge 或 JSON 路径。检查与录制可指定多个")
     parser.add_argument("--layout", type=Path, help="vfxtest capture 输出的布局 JSON")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--effect", help="用单个特效替换时间轴")
@@ -37,57 +39,58 @@ def main():
     parser.add_argument("--duration", type=float, help="单轮秒数")
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--no-build", action="store_true")
-    args = parser.parse_args()
-    path = Path(args.preset).resolve()
-    if args.preset in ("standard", "surge"):
-        path = PROJECT / "Studio" / (args.preset + ".json")
+    args = parser.parse_intermixed_args()
+    if args.mode == "preview" and len(args.presets) > 1:
+        parser.error("交互预览一次只打开一个预设")
+    return args
+
+
+def read_layout(path):
+    if path.suffix != ".log":
+        return json.loads(path.read_text())
+    prefix = "[studio-layout] "
+    capture = None
+    with path.open(errors="replace") as log:
+        for line in log:
+            if prefix in line:
+                capture = line.split(prefix, 1)[1]
+    if capture is None:
+        raise ValueError("日志中没有 vfxtest capture 记录")
+    return json.loads(capture)
+
+
+def resolve_preset(preset, args, layout):
+    path = PROJECT / "Studio" / (preset + ".json") if preset in ("standard", "surge") else Path(preset)
     config = json.loads(path.read_text())
-    if args.layout:
-        if args.layout.suffix == ".log":
-            lines = args.layout.read_text(errors="replace").splitlines()
-            captures = [line.split("[studio-layout] ", 1)[1] for line in lines if "[studio-layout] " in line]
-            if not captures:
-                parser.error("日志中没有 vfxtest capture 记录")
-            layout = json.loads(captures[-1])
-        else:
-            layout = json.loads(args.layout.read_text())
+    if layout is not None:
         for key in ("player", "enemies", "zoom", "offset"):
             config[key] = layout[key]
     if args.effect:
         config["timeline"] = [{"effect": args.effect}]
     if args.asset:
         config["timeline"] = [{"asset": args.asset.resolve()}]
-    overrides = (args.origin, args.target, args.layer, args.scale, args.sequence, args.item)
-    if any(value is not None for value in overrides) or args.set or args.hide_node:
+    overrides = {
+        "from": args.origin, "target": args.target, "layer": args.layer, "scale": args.scale,
+        "sequence": args.sequence, "item": args.item, "hide": args.hide_node,
+    }
+    options = {key: value for key, value in overrides.items() if value is not None}
+    if options or args.set:
         if len(config["timeline"]) != 1:
-            parser.error("多事件预设请在 JSON 中指定各事件参数，或用 --effect 选择单个特效")
+            raise ValueError("多事件预设请在 JSON 中指定各事件参数，或用 --effect 选择单个特效")
         event = config["timeline"][0]
-        if args.scale is not None:
-            event["scale"] = args.scale
-        if args.sequence is not None:
-            event["sequence"] = args.sequence
-        if args.item is not None:
-            event["item"] = args.item
-        if args.origin:
-            event["from"] = args.origin
-        if args.hide_node:
-            event["hide"] = args.hide_node
-        if args.target:
-            event["target"] = args.target
-        if args.layer:
-            event["layer"] = args.layer
+        event.update(options)
         for pair in args.set:
             name, sep, raw = pair.partition("=")
             if not sep or not name:
-                parser.error("--set 需要 参数=JSON值")
+                raise ValueError("--set 需要 参数=JSON值")
             event.setdefault("set", {})[name] = json.loads(raw)
     for event in config["timeline"]:
         if "asset" in event:
             event["clip"] = load_clip(event.pop("asset"), event.pop("sequence", None), event.pop("item", None))
         elif "sequence" in event or "item" in event:
-            parser.error("序列与清单项仅适用于本地素材")
-    if args.hide:
-        config["hide"] = args.hide.split(",")
+            raise ValueError("序列与清单项仅适用于本地素材")
+    if args.hide is not None:
+        config["hide"] = args.hide.split(",") if args.hide else []
     if args.guides:
         config["guides"] = True
     if args.duration is not None:
@@ -95,24 +98,20 @@ def main():
     duration = config.get("duration", 2.5)
     speed = config.get("speed", 1)
     if not (args.fps > 0 and duration > 0 and speed > 0 and math.isfinite(duration + speed)):
-        parser.error("帧率、时长、速度须为正数")
+        raise ValueError("帧率、时长、速度须为正数")
     frames = math.ceil(duration * args.fps / speed)
     SCRATCH.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix=path.stem + "-", dir=SCRATCH))
     config["fixed_fps"] = 0 if args.mode == "preview" else args.fps
-    if args.mode == "record":
+    if args.mode != "preview":
         config["loop"] = False
     resolved = run / "preset.json"
     resolved.write_text(json.dumps(config, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
-    project = PROJECT / "BangDreamInSpire.csproj"
-    output = subprocess.check_output(["dotnet", "msbuild", project,
-                                      "-getProperty:GodotExe,Sts2DataDir"], text=True)
-    props = json.loads(output)["Properties"]
-    godot = props["GodotExe"]
-    if not args.no_build:
-        subprocess.run(["dotnet", "build", project, "-c", "Debug", "-v:q",
-                        f"-p:Sts2Dir={ROOT / 'bin/BuildDeploy'}",
-                        f"-p:Sts2DataDir={props['Sts2DataDir']}"], check=True)
+    return resolved, frames
+
+
+def launch(args, godot, resolved, frames):
+    run = resolved.parent
     print(f"[studio] {resolved}", flush=True)
     if args.mode == "record":
         command = ["bash", RECORDER, "-s", SCENE, "--godot", godot, "-n", str(frames),
@@ -129,6 +128,23 @@ def main():
         log = (run / "godot.log").read_text()
         if "[studio] ready" not in log or "ERROR:" in log:
             raise SystemExit(f"检查失败，请查看 {run / 'godot.log'}")
+
+
+def main():
+    args = parse_args()
+    layout = read_layout(args.layout) if args.layout else None
+    runs = [resolve_preset(preset, args, layout) for preset in args.presets]
+    project = PROJECT / "BangDreamInSpire.csproj"
+    output = subprocess.check_output(["dotnet", "msbuild", project,
+                                      "-getProperty:GodotExe,Sts2DataDir"], text=True)
+    props = json.loads(output)["Properties"]
+    godot = props["GodotExe"]
+    if not args.no_build:
+        subprocess.run(["dotnet", "build", project, "-c", "Debug", "-v:q",
+                        f"-p:Sts2Dir={ROOT / 'bin/BuildDeploy'}",
+                        f"-p:Sts2DataDir={props['Sts2DataDir']}"], check=True)
+    for resolved, frames in runs:
+        launch(args, godot, resolved, frames)
 
 
 if __name__ == "__main__":
