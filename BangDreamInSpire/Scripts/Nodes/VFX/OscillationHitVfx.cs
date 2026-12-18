@@ -146,11 +146,7 @@ public partial class OscillationHitVfx : Node2D
         vfx._spawnWorld = targetNode.VfxSpawnPosition;
 
         // 节线花按目标命中框铺开，与演奏身印同一套口径。
-        var size = targetNode.Hitbox.Size;
-        var fit = size is { X: > 0f, Y: > 0f }
-            ? (size.X / DesignBodySize.X + size.Y / DesignBodySize.Y) * 0.5f
-            : 1f;
-        vfx._bodyFit = Mathf.Clamp(fit, 0.55f, 1.9f);
+        vfx.FitTarget(targetNode.Hitbox.Size);
         vfx._noteCount = Mathf.Clamp(perEnemyGain, 1, 3);
 
         if (caster != null && room.GetCreatureNode(caster) is { } casterNode)
@@ -165,6 +161,14 @@ public partial class OscillationHitVfx : Node2D
         }
 
         return vfx;
+    }
+
+    internal void FitTarget(Vector2 size)
+    {
+        var fit = size is { X: > 0f, Y: > 0f }
+            ? (size.X / DesignBodySize.X + size.Y / DesignBodySize.Y) * 0.5f
+            : 1f;
+        _bodyFit = Mathf.Clamp(fit, 0.55f, 1.9f);
     }
 
     /// <summary>合成预览用的接缝：手工指定回波终点、来波方向与体型。</summary>

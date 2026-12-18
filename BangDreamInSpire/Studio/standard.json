@@ -1,0 +1,8 @@
+{
+  "duration": 2.6,
+  "timeline": [
+    {"effect": "lingered_orbit_vfx", "target": "player", "set": {"PreviewAmount": 3}},
+    {"at": 0.35, "effect": "flying_music_note_default", "on_hit": "music_crystal_hit_vfx", "set": {"Speed": 1140, "TrajectoryVariation": 0}},
+    {"at": 1.7, "effect": "perform_seal_fire_vfx", "target": "slot1", "layer": "overlay"}
+  ]
+}

@@ -85,16 +85,17 @@ public partial class TouchKeyShadowlessCastVfx : Node2D
         if (room?.GetCreatureNode(caster) is not { } casterNode)
             return null;
 
-        var facing = 1f;
-        if (target != null && room.GetCreatureNode(target) is { } targetNode)
-        {
-            facing = targetNode.VfxSpawnPosition.X >= casterNode.VfxSpawnPosition.X ? 1f : -1f;
-        }
-
         var vfx = BangDreamPreloadManager.GetScene(ScenePath).Instantiate<TouchKeyShadowlessCastVfx>();
-        vfx._spawnWorld = casterNode.VfxSpawnPosition + new Vector2(BodyOffset.X * facing, BodyOffset.Y);
-        vfx._hitMoment = Mathf.Clamp(hitMoment, 0.06f, 0.30f);
+        var position = target == null ? null : room.GetCreatureNode(target)?.VfxSpawnPosition;
+        vfx.ConfigureCast(casterNode.VfxSpawnPosition, position, hitMoment);
         return vfx;
+    }
+
+    internal void ConfigureCast(Vector2 caster, Vector2? target, float hitMoment)
+    {
+        var facing = target?.X < caster.X ? -1f : 1f;
+        _spawnWorld = caster + new Vector2(BodyOffset.X * facing, BodyOffset.Y);
+        _hitMoment = Mathf.Clamp(hitMoment, 0.06f, 0.30f);
     }
 
     public override void _Ready()

@@ -189,21 +189,24 @@ public partial class TouchKeyShadowlessHitVfx : Node2D
         var vfx = BangDreamPreloadManager.GetScene(ScenePath).Instantiate<TouchKeyShadowlessHitVfx>();
         vfx._spawnWorld = targetNode.VfxSpawnPosition;
 
-        var hitbox = targetNode.Hitbox.Size;
-        vfx._hideShortKeys = hitbox.X is > 0f and < ShortKeyBodyWidth;
+        vfx.FitTarget(targetNode.Hitbox.Size);
+        if (caster != null && room.GetCreatureNode(caster) is { } casterNode)
+            vfx._incomingAngle = (vfx._spawnWorld - casterNode.VfxSpawnPosition).Angle();
+
+        return vfx;
+    }
+
+    internal void FitTarget(Vector2 hitbox)
+    {
+        _hideShortKeys = hitbox.X is > 0f and < ShortKeyBodyWidth;
         if (hitbox is { X: > 0f, Y: > 0f })
         {
             var widthFit = hitbox.X * TargetWidthRatio / GroupWidth;
             var heightFit = hitbox.Y * 0.52f / GroupHeight;
             var fit = Mathf.Min(Mathf.Min(widthFit, heightFit), MaxVisibleWidth / GroupWidth);
-            vfx._bodyFit = Mathf.Clamp(fit, 0.45f, 1.6f);
-            vfx._configured = true;
+            _bodyFit = Mathf.Clamp(fit, 0.45f, 1.6f);
+            _configured = true;
         }
-
-        if (caster != null && room.GetCreatureNode(caster) is { } casterNode)
-            vfx._incomingAngle = (vfx._spawnWorld - casterNode.VfxSpawnPosition).Angle();
-
-        return vfx;
     }
 
     /// <summary>合成预览接口：手工指定体型与来波方向。</summary>

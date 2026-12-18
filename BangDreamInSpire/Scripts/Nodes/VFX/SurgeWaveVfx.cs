@@ -33,7 +33,7 @@ public partial class SurgeWaveVfx : Node2D
     private const int MaxLines = 8;
 
     /// <summary>弦在演奏者身上的锚点；与震荡施法幕的击弦点同一处，两幕看起来是同一件乐器。</summary>
-    private static readonly Vector2 ChordAnchorOffset = new(126f, -74f);
+    internal static readonly Vector2 ChordAnchorOffset = new(126f, -74f);
 
     private const float StringSpacing = 15f;
 

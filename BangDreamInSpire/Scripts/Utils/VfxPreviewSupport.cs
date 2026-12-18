@@ -21,9 +21,9 @@ public static class VfxPreviewSupport
     /// <summary>仅编辑器或 F6 的场景根属于预览；游戏内子节点及嵌套实例不会误触发预览播放。</summary>
     public static bool IsPreview(Node node)
     {
-        var tree = node.GetTree();
-        if (tree == null)
+        if (!node.IsInsideTree())
             return false;
+        var tree = node.GetTree();
 
         return Engine.IsEditorHint()
             ? tree.GetEditedSceneRoot() == node
@@ -33,9 +33,19 @@ public static class VfxPreviewSupport
     /// <summary>编辑器内恒为 true，避免预览被判定为战斗结束。</summary>
     public static bool IsCombatLive => Engine.IsEditorHint() || CombatManager.Instance.IsInProgress;
 
-    public static bool ShouldContinuePlayback(Node node) => IsPreview(node) || IsCombatLive;
+    public static bool IsStudioPreview(Node node)
+    {
+#if TOOLS
+        return !Engine.IsEditorHint() && node.IsInsideTree() &&
+               node.GetTree().CurrentScene?.IsInGroup("vfx_studio") == true;
+#else
+        return false;
+#endif
+    }
 
-    /// <summary>编辑器内保持静止以便摆位；仅游戏运行或 F6 预览时自动播放。</summary>
+    public static bool ShouldContinuePlayback(Node node) => IsPreview(node) || IsStudioPreview(node) || IsCombatLive;
+
+    /// <summary>编辑器中保持静止，避免摆位时脚本改写视觉状态。</summary>
     public static bool AutoPlayOnReady => !Engine.IsEditorHint();
 
     /// <summary>仅 F6 运行预览时响应参数改动并重播。</summary>
@@ -63,7 +73,7 @@ public static class VfxPreviewSupport
             new Vector2(size.X * 0.75f, size.Y * 0.5f));
     }
 
-    /// <summary>编辑器和预览中不自毁，以免删除场景节点并支持循环重播。</summary>
+    /// <summary>单场景根需保留以便重播，舞台里的实例遵循战斗生命周期。</summary>
     public static bool ShouldSelfFree(Node node) =>
         !Engine.IsEditorHint() && !IsPreview(node);
 
@@ -75,7 +85,7 @@ public static class VfxPreviewSupport
 
     private static Color[] ResolveCharacterColors(Node context)
     {
-        if (IsPreview(context) || Engine.IsEditorHint())
+        if (IsPreview(context) || IsStudioPreview(context) || Engine.IsEditorHint())
             return FallbackCharacterColors;
 
         try

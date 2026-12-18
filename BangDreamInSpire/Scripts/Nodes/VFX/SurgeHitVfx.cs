@@ -164,11 +164,7 @@ public partial class SurgeHitVfx : Node2D
         vfx._spawnWorld = targetNode.VfxSpawnPosition;
 
         // 驻波与碎片按目标命中框铺开，与演奏身印、震荡命中同一套口径。
-        var size = targetNode.Hitbox.Size;
-        var fit = size is { X: > 0f, Y: > 0f }
-            ? (size.X / DesignBodySize.X + size.Y / DesignBodySize.Y) * 0.5f
-            : 1f;
-        vfx._bodyFit = Mathf.Clamp(fit, 0.55f, 1.9f);
+        vfx.FitTarget(targetNode.Hitbox.Size);
         vfx._index = Mathf.Clamp(index, 0, 3);
         vfx._isFinal = isFinal;
         vfx._echoCount = Mathf.Clamp(echoCount, 0, MaxNotes);
@@ -186,6 +182,14 @@ public partial class SurgeHitVfx : Node2D
             vfx._casterLocal = new Vector2(-360f, -40f);
 
         return vfx;
+    }
+
+    internal void FitTarget(Vector2 size)
+    {
+        var fit = size is { X: > 0f, Y: > 0f }
+            ? (size.X / DesignBodySize.X + size.Y / DesignBodySize.Y) * 0.5f
+            : 1f;
+        _bodyFit = Mathf.Clamp(fit, 0.55f, 1.9f);
     }
 
     /// <summary>合成预览用接缝：手工指定目标/演奏者世界坐标与来波方向。</summary>

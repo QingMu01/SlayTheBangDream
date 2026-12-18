@@ -97,8 +97,14 @@ public partial class OscillationWaveVfx : Node2D
             return null;
 
         var vfx = BangDreamPreloadManager.GetScene(ScenePath).Instantiate<OscillationWaveVfx>();
-        var origin = casterNode.VfxSpawnPosition;
-        vfx._spawnWorld = origin;
+        var points = targets.Select(target => NCombatRoom.Instance.GetCreatureNode(target)?.VfxSpawnPosition);
+        vfx.ConfigureTargets(casterNode.VfxSpawnPosition, points.OfType<Vector2>());
+        return vfx;
+    }
+
+    internal void ConfigureTargets(Vector2 origin, IEnumerable<Vector2> targets)
+    {
+        _spawnWorld = origin;
 
         // 半径取最远敌人的横向距离：波前正好扫过整条敌阵。
         var farthest = 0f;
@@ -106,20 +112,16 @@ public partial class OscillationWaveVfx : Node2D
         var count = 0;
         foreach (var target in targets)
         {
-            if (NCombatRoom.Instance.GetCreatureNode(target) is not { } targetNode)
-                continue;
-
-            var delta = targetNode.VfxSpawnPosition - origin;
+            var delta = target - origin;
             farthest = Mathf.Max(farthest, Mathf.Abs(delta.X));
-            centroid += targetNode.VfxSpawnPosition;
+            centroid += target;
             count++;
         }
 
-        vfx._maxRadius = Mathf.Clamp(farthest + 90f, 260f, 1150f);
-        vfx._aimAngle = count > 0
+        _maxRadius = Mathf.Clamp(farthest + 90f, 260f, 1150f);
+        _aimAngle = count > 0
             ? (centroid / count - origin).Angle()
             : 0f;
-        return vfx;
     }
 
     public override void _Ready()

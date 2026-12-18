@@ -119,10 +119,27 @@ public sealed partial class NWeaknessBreakVfx : Control
         return vfx;
     }
 
+    internal void ConfigurePreview(Vector2 center, Vector2 size)
+    {
+        _previewMode = true;
+        MouseFilter = MouseFilterEnum.Ignore;
+        _hitboxWidth = size.X;
+        _hitboxHeight = size.Y;
+        Size = new Vector2(_hitboxWidth, StripHeight);
+        Position = center - new Vector2(_hitboxWidth * 0.5f, StripHeight + _hitboxHeight * 0.55f);
+        _previewTimer = 0f;
+    }
+
     public override void _Ready()
     {
-        _crackTexture = BangDreamPreloadManager.GetTexture2D(CrackTexturePath);
-        _shatterTexture = BangDreamPreloadManager.GetTexture2D(ShatterTexturePath);
+        if (VfxPreviewSupport.IsPreviewRun(this) && _ownerNode == null)
+            ConfigurePreview(GetViewportRect().Size * 0.5f, new(120f, 140f));
+
+        // 独立预览没有游戏的预加载缓存。
+        _crackTexture = _previewMode ? GD.Load<Texture2D>(CrackTexturePath)
+            : BangDreamPreloadManager.GetTexture2D(CrackTexturePath);
+        _shatterTexture = _previewMode ? GD.Load<Texture2D>(ShatterTexturePath)
+            : BangDreamPreloadManager.GetTexture2D(ShatterTexturePath);
 
         // 黑底碎裂图使用加法混合。
         _crackSprite = CreateAdditiveSprite("CrackOverlay", _crackTexture);
@@ -130,18 +147,6 @@ public sealed partial class NWeaknessBreakVfx : Control
 
         MouseEntered += OnMouseEntered;
         MouseExited += OnMouseExited;
-
-        // F6 使用脚本时间线自播。
-        if (VfxPreviewSupport.IsPreviewRun(this) && _ownerNode == null)
-        {
-            _previewMode = true;
-            _hitboxWidth = 120f;
-            _hitboxHeight = 140f;
-            Size = new Vector2(_hitboxWidth, StripHeight);
-            // Control 需单独计算预览居中。
-            Position = GetViewportRect().Size * 0.5f - new Vector2(_hitboxWidth * 0.5f, StripHeight + _hitboxHeight * 0.55f);
-            _previewTimer = 0f;
-        }
 
         LayoutFromHitbox();
     }
@@ -219,7 +224,7 @@ public sealed partial class NWeaknessBreakVfx : Control
 
     public override void _ExitTree()
     {
-        NHoverTipSet.Remove(this);
+        if (!_previewMode) NHoverTipSet.Remove(this);
         KillFadeTween();
     }
 
@@ -302,7 +307,7 @@ public sealed partial class NWeaknessBreakVfx : Control
 
         _fading = true;
         SetProcess(false);
-        NHoverTipSet.Remove(this);
+        if (!_previewMode) NHoverTipSet.Remove(this);
         KillFadeTween();
 
         if (!IsInsideTree())
