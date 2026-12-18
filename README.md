@@ -73,12 +73,13 @@ python3 tools/check-resource-uids.py   # 也可单独跑，只校验不打包
 | [`AGENTS.md`](AGENTS.md) | 仓库结构、硬性约定、分支与版本（改任何东西前先读） |
 | [`docs/card-authoring.md`](docs/card-authoring.md) | 卡牌实现规范 |
 | [`docs/mechanic-authoring.md`](docs/mechanic-authoring.md) | 机制接入规范 |
-| [`docs/vfx-authoring.md`](docs/vfx-authoring.md) | 特效规范；预览机制见 [`docs/vfx-preview-mechanism.md`](docs/vfx-preview-mechanism.md) |
+| [`docs/vfx-authoring.md`](docs/vfx-authoring.md) | 特效规范和[预览机制](docs/vfx-preview-mechanism.md) |
+| [VFX Studio 操作手册](docs/vfx-studio.md) | 战斗舞台、离线素材、调参和原速录像。运行 `python3 tools/vfx/studio.py preview` |
 | [`docs/cleanup-authoring.md`](docs/cleanup-authoring.md) | 删除文件前的判定与安全域 |
 | [`docs/performance-monitoring.md`](docs/performance-monitoring.md) | 性能诊断（BDS-Perf）报告与读法 |
 | [`docs/architecture/coupling-boundaries.md`](docs/architecture/coupling-boundaries.md) | 模块依赖边界与检查规则 |
 | [`docs/architecture/music-cardtype-and-skin-isolation.md`](docs/architecture/music-cardtype-and-skin-isolation.md) | 音乐牌 CardType 与皮肤隔离的决策记录 |
-| [`docs/cleanup-log.md`](docs/cleanup-log.md) | 已执行清理的追加式历史账本 |
+| `docs/cleanup-log.md` | 执行清理后由脚本生成并追加的批次记录 |
 | [`tools/localization.py`](tools/localization.py) | 本地化表校验 / 骨架生成 / 术语表抽取 |
 
-可执行工作流：[卡牌开发](.agents/skills/card-development/SKILL.md) · [特效创作](.agents/skills/vfx-authoring/SKILL.md) · [过时文件清理](.agents/skills/obsolete-file-cleanup/SKILL.md)。规范回答「应该长什么样」，skill 回答「按什么顺序做」。
+可执行工作流：[卡牌开发](.agents/skills/card-development/SKILL.md) · [特效创作](.agents/skills/vfx-authoring/SKILL.md) · [舞台调试](.agents/skills/vfx-studio/SKILL.md) · [过时文件清理](.agents/skills/obsolete-file-cleanup/SKILL.md)。规范回答「应该长什么样」，skill 回答「按什么顺序做」。

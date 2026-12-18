@@ -166,13 +166,12 @@ private static void SetShaderParam(CanvasItem node, StringName name, Variant val
 
 ## 5. 图集 / flipbook
 
-行列数**必须**来自 `get_asset_group_preview`，不要目测：
+从[版本帧表](asset-selection.md)或工程的实际切分数据读取源矩形、顺序、时长、空帧和轴心。仅当 4×4 等大网格的 16 格都按行顺序、等时长各播放一次时，可用以下写法。其余情况按序列查帧，保留重复、透明停留和循环语义。
 
 ```csharp
-sprite.Hframes = 4;      // 来自 get_asset_group_preview
+sprite.Hframes = 4;
 sprite.Vframes = 4;
-// 在 ApplyState 里按层进度选帧
-sprite.Frame = Mathf.Min((int)(local * 16f), 15);
+sprite.Frame = Mathf.Clamp((int)(local * 16f), 0, 15);
 ```
 
 ## 6. 场景与资源
@@ -200,15 +199,15 @@ sprite.Frame = Mathf.Min((int)(local * 16f), 15);
 | 256×256 | 1.50 | 365px | 1.43× |
 | 512×512 | 0.75 | 365px | 0.71× |
 
-> **放大倍数超过 3× 就要预期插值模糊**。选材时优先挑原生尺寸够大的（见 [asset-selection.md](asset-selection.md) 陷阱 8）。
+> 放大倍数超过 3× 时重点检查插值模糊，按[选材约定](asset-selection.md)核对原生尺寸。
 
-## 7. 接入确认（做完不等于会出现）
+## 7. 接入确认
 
 ```bash
-grep -rn "MusicBurstSparkVfx\|vfx_music_burst_spark" --include=*.cs --include=*.tscn .
+rg -n 'MusicBurstSparkVfx|vfx_music_burst_spark' -g '*.cs' -g '*.tscn'
 ```
 
-只命中定义文件本身 = **孤儿特效**，游戏里永远不会触发。
+跟到正式触发点，核对预加载、动态路径、注册表和跨工程调用。只命中定义时登记为待核查候选，依[清理规范](../../../../docs/cleanup-authoring.md)的引用图判定。
 
 **`WithHitFx` 的坑**：游戏内走 `VfxCmd` → `SceneHelper.GetScenePath`，规则是 `"res://scenes/" + innerPath + ".tscn"`，解析到**游戏本体**资源目录。所以 `WithHitFx("vfx/xxx")` 拿到的是原版特效，**永远到不了 mod 自己的 `res://BangDreamInSpire/scenes/vfx/...`**。要让某张卡用上自定义特效，必须走注入路径（`PreloadManager.Cache.GetScene(...)` + `AddChildSafely`），不能只改字符串。
 
@@ -226,12 +225,8 @@ dotnet build BangDreamInSpire/BangDreamInSpire.csproj -c Debug \
   --path BangDreamInSpire --quit-after 120 "res://BangDreamInSpire/scenes/vfx/<场景>.tscn"
 ```
 
-**这两条只证明"没有报错"，不证明"看起来对"。** 调观感必须录成视频并原速观看——见 [SKILL.md](../SKILL.md) 第 8 节，以及 `docs/vfx-authoring.md` §3.1 / §5.1 的陷阱清单。
+接着用 [VFX Studio](../../vfx-studio/SKILL.md) 检查完整画面并录制，按[创作流程](../SKILL.md)第 3.5 节进行原速验收。
 
-## 9. 已知非问题
+## 9. 诊断
 
-- `ObjectDB instances leaked at exit`：仅 `NBangDreamFlyingVfx` 场景出现，基类固有现象。
-- `Sentry GDExtension not loaded`：无头/录制运行的常规提示。
-- `ERROR: Error opening file 'res://icon.svg'`：`project.godot` 引用了不存在的图标，既有问题，与特效无关。
-
-**背景是灰（约 76/255），不是黑。** 判断元素消失时不要按黑底预期；`verify_frames.py` 用众数自适应背景，黑底与灰底都能处理。
+引擎启动提示、实例泄漏与录帧问题见[开发指南](../../../../docs/vfx-authoring.md)第 5 节。单场景灰底约为 76/255，`verify_frames.py` 按众数估计底色。带动态背景的舞台请用相同布局下的单层开关做对照。

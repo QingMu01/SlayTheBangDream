@@ -12,7 +12,7 @@ SlayTheBangDream.sln          — 企划总解决方案（仓库里唯一的 .sl
 │   └── ItsCrychic.csproj
 ├── tools/                    — 构建前使用的工具（资源 uid 校验、本体资源同步、本地化校验、架构边界检查）
 ├── docs/                     — 项目级规范（卡牌 / 机制 / 特效 / 清理 / 注释 / 性能 / 架构决策）
-└── .agents/skills/           — 工作流 skill（card-development、vfx-authoring、obsolete-file-cleanup），已入库
+└── .agents/skills/           — 工作流 skill（card-development、vfx-authoring、vfx-studio、obsolete-file-cleanup），已入库
 ```
 
 只构建单个模组时用 `dotnet build <项目>/<项目>.csproj`，不要引用不存在的分项目 `.sln`。
@@ -92,9 +92,10 @@ C# 代码位于各项目的 `Scripts/` 目录下，Godot 资源（图片、场�
 - **代码注释只写「为什么」**：不复述代码与调用顺序，不写「先…再…最后」的分步流程或箭头时间线，不把设计散文
   和工作过程痕迹（本次 / 实测 / 录帧 / 计划 § / 阶段编号）留在注释里。长设计说明写进 `docs/`，代码里留一句摘要 +
   章节指路；同一处行内注释不超过 2 行。判定、正反例与自检三问见 `docs/comment-authoring.md`，写码后按第 4 节自查。
-- **特效基类默认继承 `Node2D`**；仅当明确需要「飞行道具」或「异步伤害」（即命中时刻要驱动玩法结算）时才继承 `NBangDreamFlyingVfx`。详见 `docs/vfx-authoring.md` 第 2 节；预览机制见 `docs/vfx-preview-mechanism.md`。
+- **特效基类默认继承 `Node2D`**；仅当明确需要「飞行道具」或「异步伤害」（即命中时刻要驱动玩法结算）时才继承 `NBangDreamFlyingVfx`。详见 `docs/vfx-authoring.md` 第 2 节。预览机制见 `docs/vfx-preview-mechanism.md`。
+- **特效创作与调试**按 `.agents/skills/vfx-authoring/SKILL.md` 与 `.agents/skills/vfx-studio/SKILL.md` 执行。统一舞台通过 `python3 tools/vfx/studio.py preview` 启动，操作与录制见 `docs/vfx-studio.md`。Agent 根据原速对照和用户四档反馈自主调参。
 - **新增、修改、重构卡牌**遵循 `docs/card-authoring.md`（规范与验收）；执行流程见 `.agents/skills/card-development/SKILL.md`。
-- **特效素材入库**：从资产库导出的素材，先用 `.agents/skills/vfx-authoring/scripts/check_asset_origin.py` 判定——命中本体的**不复制**、直接引用本体 uid；未命中的才复制进 `images/vfx/<特效名>/`。特效目录**不产出** `README.md` / `SOURCES.md`（来源凭据写进计划文件）。详见 `docs/vfx-authoring.md` 第 4 节。
+- **特效素材接入**依照 `docs/vfx-authoring.md` 第 4 节。Shiori、Polaris 或生图服务提供的候选先保存到 `.scratch/vfx/`，使用本地原件和帧表离线调试。拟复制的文件运行 `.agents/skills/vfx-authoring/scripts/check_asset_origin.py` 校验归属。`BODY` 直接引用本体 UID，`LOCAL` 放入 `images/vfx/<特效名>/`，`REVIEW` 先核对。试选记录写入计划，正式来源与触发点写入 `docs/mechanic-authoring.md`。特效目录**不产出** `README.md` / `SOURCES.md`。
 - **临时文件只落 `.scratch/`**：所有中间产物（录帧、预览、素材导出、扫描快照、探针脚本、一次性验证）统一放仓库根
   `.scratch/`，按用途分子目录（`.scratch/vfx/`、`.scratch/cleanup/` 等）。不得在仓库根、`docs/`、脚本目录另建 `tmp` /
   `scratch` / `.tmp` 目录，也不要散落到系统临时目录；需要长期留档的结论写进 `docs/` 或计划文件。该目录已被
