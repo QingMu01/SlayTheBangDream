@@ -5,8 +5,9 @@ using ItsCrychic.Scripts.Nodes.VFX;
 
 namespace ItsCrychic.Scripts.Studio;
 
-/// <summary>内容包的舞台入口：复用核心 VfxStudio，解析内容场景并注入内容特效参数。</summary>
-public partial class VfxStudio : BangDreamInSpire.Scripts.Studio.VfxStudio
+/// <summary>内容包的舞台入口：复用核心 VfxStudio，解析内容场景并注入内容特效参数。
+/// 文件名与类名避开核心工程的 VfxStudio，防止两个程序集在 Debug 运行时注册同一个脚本路径。</summary>
+public partial class ItsCrychicVfxStudio : BangDreamInSpire.Scripts.Studio.VfxStudio
 {
     protected override string EffectSceneRoot => "res://ItsCrychic/scenes/vfx/";
 

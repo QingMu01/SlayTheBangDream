@@ -176,7 +176,7 @@ internal static class ExtraPileCmd
 
     /// <summary>从额外抽牌堆抽牌，对照 CardPileCmd.DrawInternal 保持钩子与顺序。
     /// 不执行只服务原版 Draw/Discard 的洗回；AfterPreventingDraw 仅在 modifier 非空时调用。
-    /// 战斗状态未就绪时直接返回。0.113.0 本体入口固定 PileType.Draw，
+    /// 战斗状态未就绪时直接返回。0.115.0 本体入口仍固定 PileType.Draw（CardPileCmd.DrawInternal），
     /// 因此必须保留本实现并同步后续抽牌流程变化。</summary>
     public static async Task<IEnumerable<CardModel>> Draw(PlayerChoiceContext choiceContext,
         decimal count,

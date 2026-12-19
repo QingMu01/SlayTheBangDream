@@ -28,7 +28,7 @@ from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# 本体 localization/<lang>/ 下的 46 张表名（0.111.0 / 0.113.0 一致）。
+# 本体 localization/<lang>/ 下的 46 张表名（0.111.0 / 0.113.0 / 0.115.0 一致）。
 # 文件名不在此列会被游戏静默忽略，所以这里同时是 check 的白名单和 stub 的产出范围。
 BASE_TABLES: tuple[str, ...] = (
     "achievements",

@@ -36,43 +36,40 @@ C# 代码位于各项目的 `Scripts/` 目录下，Godot 资源（图片、场�
 
 ## 分支与游戏版本
 
-本体进入双版本并行期（稳定版 / beta 版，存在 API 变动），分支与目标版本对应如下。**改动前先确认当前分支该对哪个版本**。
-两分支目标版本**已不同**（`main` 落后于 `beta`），版本结论不要跨分支套用。
-
 | 分支 | 用途 | 游戏本体 | 解包源 | 备注 |
 |---|---|---|---|---|
 | `main` | 游戏本体稳定分支发布线 | 0.111.0 | `../sts2unpack/0.111.0/src` | 与本体稳定版 API 对齐 |
-| `beta` | 游戏本体测试分支发布线 | 0.113.1 | `../sts2unpack/0.113.0/src` | 与本体测试版 API 对齐；代码里的「0.113 复核结论」均出自此线 |
+| `beta` | 游戏本体测试分支发布线 | 0.115.0 | `../sts2unpack/0.115.0/src` | 与本体测试版 API 对齐 |
 
 版本号口径：游戏本体取游戏日志的 `Release Version`（`~/.local/share/SlayTheSpire2/logs/godot.log`，
 也可看 `[RitsuLib.Loader] Host=`），解包源取 `../sts2unpack/<目录名>`。两者差一个补丁位是正常的
-（0.113.1 本体 / 0.113.0 解包）。
+（当前 beta：0.115.0 本体 / 0.115.0 解包）。
 
 **两个 mod 清单里的版本声明随分支走，不跨分支合并**（与 `Directory.Build.props` 的 `Sts2Dir` 默认值同理，
 属分支专属配置）：
 
 | 字段 | `beta` | `main` | 取值依据 |
 |---|---|---|---|
-| `min_game_version` | `0.113.0` | `0.111.0` | 编译所用解包源的 API 地板值；0.113.x 全系可加载（本体 0.113.1 ≥ 0.113.0） |
-| `dependencies[STS2-RitsuLib].min_version` | `0.6.11` | `0.6.10` | 与 `Directory.Build.props` 的 `PackageReference` 同版本 |
+| `min_game_version` | `0.115.0` | `0.111.0` | 编译所用解包源的 API 地板值；0.115 起有破坏性 API 变更（如热键绑定与战绩入口签名），旧本体不可加载 |
+| `dependencies[STS2-RitsuLib].min_version` | `0.6.23` | `0.6.23` | 与 `Directory.Build.props` 的 `PackageReference` 同版本 |
 
 改本体/依赖版本时**三处一起对**：`Directory.Build.props` 的 `PackageReference`、两个 mod 的 `min_game_version`、
 两个 mod 的 RitsuLib `min_version`。清单里的版本声明只是加载门槛，不会自动跟随编译引用，漏改的表现是
 「在旧版本本体/依赖上仍被允许加载，随后在运行期炸 API 不匹配」。
 
-- 版本切换走 `Directory.Build.local.props` 或环境变量（见下节），**不要**改被跟踪的 `Directory.Build.props` 默认值。
+- 手动切换构建目标时用命令行 `-p:Sts2Dir=...` 或环境变量 `STS2_DIR` 覆盖（见下节），**不要**改被跟踪的 `Directory.Build.props` 默认值；切换后必须重新构建。
 - 跨分支同步共享改动时，只合并源码、文档与场景文本；合并后必须在目标版本上重新构建 + 无头运行，不能只看能编译。
 - `main` 与 `beta` 长期共存，**不要**用 `feature/*` 承载长期分支。
 
 ## 依赖文档与源码
 
 - **本体定位可覆盖**：`Sts2Dir` / `Sts2DataDir` / `GodotExe` 的解析优先级为
-  命令行 `-p:` > `Directory.Build.local.props`（本机、不入库）> 环境变量 `STS2_DIR` / `GODOT_EXE` > `Directory.Build.props` 默认值。
+  命令行 `-p:` > 环境变量 `STS2_DIR` / `GODOT_EXE` > `Directory.Build.props` 默认值。
   `Sts2DataDir` 默认由 `Sts2Dir` 派生；**把 `Sts2Dir` 重定向到工作区时，必须同时固定 `Sts2DataDir`**，否则本体引用会解析到空目录。
-  切换游戏版本时只改本机文件（模板见 `Directory.Build.local.props.example`），避免污染被跟踪配置、避免跨分支合并冲突。
+  本机路径不同时用命令行参数或环境变量覆盖，不要改被跟踪的 `Directory.Build.props` 默认值。
 - **STS2-RitsuLib 的版本以 NuGet 编译引用为准**：唯一权威是 `Directory.Build.props` 里的
-  `PackageReference Include="STS2.RitsuLib" Version="..."`（当前 `beta` = 0.6.11、`main` = 0.6.10）。
-  **不要为了「适配 beta」改这个引用**：上游同时支持本体双版本，分支差异只来自本体 API。
+  `PackageReference Include="STS2.RitsuLib" Version="..."`（当前 `beta` = 0.6.23、`main` = 0.6.23）。
+  **不要为了「适配 beta」改这个引用**：上游通过自身的兼容层支持多个本体版本，分支差异只来自本体 API。
   本地源码与游戏目录 `mods/STS2-RitsuLib/mod_manifest.json` 只作参考，不得据此下版本结论。
   文档见其 `README.zh.md` 与 `docs/pages/guide/*.md`。
   XML 文档在 NuGet 包内且**按程序集分片**：`~/.nuget/packages/sts2.ritsulib/<版本>/lib/net9.0/` 下
@@ -80,7 +77,7 @@ C# 代码位于各项目的 `Scripts/` 目录下，Godot 资源（图片、场�
   同目录的 `STS2-RitsuLib.xml` 是**空壳**，查文档别读它。
 - **游戏本体**：`sts2.dll` 的同名 XML 文档在本体安装目录
   （`dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:Sts2DataDir`）。
-  查本体实现读解包源 `../sts2unpack/<版本>/src`（`main` 用 0.111.0、`beta` 用 0.113.0；可用 `$STS2_UNPACKED` 覆盖，或用
+  查本体实现读解包源 `../sts2unpack/<版本>/src`（`main` 用 0.111.0、`beta` 用 0.115.0；可用 `$STS2_UNPACKED` 覆盖，或用
   `tools/sync-sts2-assets.sh -s` 指定）。
 - **日志**：当前环境下，游戏日志默认放置于 `~/.local/share/SlayTheSpire2/logs`。
 

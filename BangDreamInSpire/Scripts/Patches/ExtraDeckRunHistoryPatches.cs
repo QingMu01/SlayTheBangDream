@@ -47,7 +47,7 @@ internal sealed class CaptureSerializableRunExtraDeckPatch : IPatchMethod
         return
         [
             new ModPatchTarget(typeof(RunHistoryUtilities), nameof(RunHistoryUtilities.CreateRunHistoryEntry),
-                [typeof(SerializableRun), typeof(bool), typeof(bool), typeof(PlatformType)])
+                [typeof(SerializableRun), typeof(bool), typeof(bool), typeof(int), typeof(PlatformType)])
         ];
     }
 

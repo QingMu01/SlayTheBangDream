@@ -120,14 +120,9 @@ internal sealed class MusicNoteAsyncDamageEffect(
             return;
         }
 
-        // 统计口径：只记「本音符目标实际承受」的那一条 DamageResult。
-        // 本体一次 Damage 可能返回多条：目标被 Osty / Wuppy 吸收时，吸收者会各有一条
-        // （CreatureCmd.Damage 在 `originalTarget != unblockedDamageTarget` 分支里先给吸收者补一条、
-        // 再给原目标补一条残量结果，见 sts2unpack/0.113.0/src/Core/Commands/CreatureCmd.cs:315-357；
-        // DamageResult.Receiver 是「实际承受者」、OriginalTarget 才是「原本该承受者」，
-        // 见 Core/Entities/Creatures/DamageResult.cs:11-22）。因此按 Receiver == 目标过滤，排除吸收者。
-        // 这是「目标实际承受的音符伤害」口径；若未来产品改口径（例如改为含被吸收的总伤害），
-        // 需要同步 Finale（GetAllDamageResults().Count）与 Moonlight（Sum(TotalDamage)）的读取逻辑。
+        // 本体一次 Damage 可能返回多条（Osty/Wuppy 吸收时吸收者与原目标各一条；0.115 见
+        // CreatureCmd.GetDamageResults → DamageResults.AllResults），按 Receiver 只记目标实际承受的那条。
+        // 这是「目标实际承受的音符伤害」口径；若改口径需同步 Finale 与 Moonlight 的读取逻辑。
         var recorded = 0;
         foreach (var damageResult in results)
         {

@@ -5,17 +5,16 @@
 | 子项目 | mod id | 定位 |
 |---|---|---|
 | [`BangDreamInSpire/`](BangDreamInSpire/) | `BangDreamInSpire` | **核心模组**：通用前置依赖（组件 / 机制 / 特效）+ 新增层级与新怪物 |
-| [`ItsCrychic/`](ItsCrychic/) | `ItsCrychic` | **角色内容模组**：Crychic 乐队角色与配套卡牌 / 圣物 / 机制，依赖核心模组 |
+| [`ItsCrychic/`](ItsCrychic/) | `ItsCrychic` | **角色内容模组**：Crychic 乐队角色与配套卡牌 / 遗物 / 机制，依赖核心模组 |
 
 ## 构建
 
 需要 .NET 9 SDK、Godot 4.5.1（Mono 版）、游戏本体与 [STS2-RitsuLib](https://github.com/BAKAOLC/STS2-RitsuLib)。
 
 ```bash
-# 指向自己的游戏本体（三种方式任选，优先级从高到低）
+# 指向自己的游戏本体（两种方式任选，优先级从高到低）
 #   1) 命令行： -p:Sts2Dir=/path/to/Slay\ the\ Spire\ 2
-#   2) 本机文件：复制 Directory.Build.local.props.example 为 Directory.Build.local.props 并填写
-#   3) 环境变量：STS2_DIR / GODOT_EXE
+#   2) 环境变量：STS2_DIR / GODOT_EXE
 
 # 企划总解决方案（两个模组一起构建；仓库里只有这一个 .sln）
 dotnet build SlayTheBangDream.sln -c Debug
@@ -62,7 +61,7 @@ python3 tools/check-resource-uids.py   # 也可单独跑，只校验不打包
 
 ## 分支与游戏版本
 
-本体双版本（稳定版 / beta 版）并行期间，`main` 对应稳定版、`beta` 对应测试版。
+`main` 对应本体稳定版、`beta` 对应本体测试版。
 分支约定、各分支对应的本体版本与解包源见 [`AGENTS.md`](AGENTS.md) 的「分支与游戏版本」。
 
 ## 项目规范

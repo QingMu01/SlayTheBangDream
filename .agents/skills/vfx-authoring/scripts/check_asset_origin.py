@@ -78,7 +78,7 @@ def resolve_body_root(explicit: str | None) -> str:
     die(
         "找不到本体素材根。请用 --body-root 指定，例如：\n"
         "  --body-root BangDreamInSpire/images        （编辑器同步目录，带本体 uid）\n"
-        "  --body-root ../sts2unpack/0.111.0      （解包源）"
+        "  --body-root ../sts2unpack/0.115.0      （解包源）"
     )
 
 

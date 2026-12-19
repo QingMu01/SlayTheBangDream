@@ -7,9 +7,8 @@
     </PropertyGroup>
 
     <!--
-        游戏本体定位（本体稳定版 / beta 版并行时按分支或本机切换）。
-        解析优先级：命令行 -p:Sts2Dir=...  >  Directory.Build.local.props  >  环境变量 STS2_DIR / GODOT_EXE  >  下列默认值。
-        切版本只改本机文件（已 gitignore），不要改这里的默认值、也不要跨分支合并这些默认值。
+        游戏本体定位。解析优先级：命令行 -p:Sts2Dir=...  >  环境变量 STS2_DIR / GODOT_EXE  >  下列默认值。
+        只指向单一本体版本，不提供多版本自动切换。
     -->
     <PropertyGroup>
         <Sts2Dir Condition="'$(Sts2Dir)' == '' and '$(STS2_DIR)' != ''">$(STS2_DIR)</Sts2Dir>
@@ -17,9 +16,6 @@
         <GodotExe Condition="'$(GodotExe)' == '' and '$(GODOT_EXE)' != ''">$(GODOT_EXE)</GodotExe>
         <GodotExe Condition="'$(GodotExe)' == ''">/usr/lib/megadot/MegaDot_v4.5.1-stable_mono_linux.x86_64</GodotExe>
     </PropertyGroup>
-
-    <!-- 本机/分支局部覆盖（不入库）：模板见 Directory.Build.local.props.example -->
-    <Import Project="Directory.Build.local.props" Condition="Exists('Directory.Build.local.props')"/>
 
     <PropertyGroup>
         <Sts2DataDir Condition="'$(Sts2DataDir)' == ''">$(Sts2Dir)/data_sts2_linuxbsd_x86_64</Sts2DataDir>

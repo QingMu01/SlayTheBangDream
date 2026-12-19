@@ -14,7 +14,7 @@ using STS2RitsuLib.Patching.Models;
 namespace BangDreamInSpire.Scripts.Mechanics.Perform;
 
 /// <summary>手动槽位与分组目标补丁。</summary>
-/// <remarks>0.113.0 不透传非生物 nodeFilter，需自建选择流程；选择态放宽出牌区。</remarks>
+/// <remarks>0.115.0 仍未向非生物目标选择透传 nodeFilter，需自建选择流程；选择态放宽出牌区。</remarks>
 public sealed class PerformSlotTargetingPatches : IModPatches
 {
     /// <summary>反射定位本体字段，失败返回 null 并由调用点降级，

@@ -40,7 +40,7 @@ public class BangDreamComputedVar : DynamicVar
         var computedVarsContext = new ComputedVarsContext(card, target, BaseValue);
         var value = _previewValueFactory?.Invoke(computedVarsContext, previewMode, runGlobalHooks) ??
                     _currentValueFactory(computedVarsContext);
-        // 0.113 的 DynamicVar 通过 IConvertible 读取 PreviewValue（ShownValue），
+        // DynamicVar 通过 IConvertible 读取 PreviewValue（ShownValue），
         // 因此计算结果必须写入 PreviewValue。
         PreviewValue = value;
     }

@@ -44,5 +44,3 @@ SpineGodotExtension4.5.1
 **/*.atlas*
 **/skeleton.png*
 
-# 本机/分支构建覆盖（切游戏本体版本用，见 Directory.Build.props）
-Directory.Build.local.props
