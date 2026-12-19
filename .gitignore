@@ -23,6 +23,15 @@ src
 /BangDreamInSpire/scenes
 /BangDreamInSpire/shaders
 /BangDreamInSpire/themes
+/ItsCrychic/addons
+/ItsCrychic/animations
+/ItsCrychic/fonts
+/ItsCrychic/images
+/ItsCrychic/materials
+/ItsCrychic/models
+/ItsCrychic/scenes
+/ItsCrychic/shaders
+/ItsCrychic/themes
 
 *.sln.DotSettings.user
 
