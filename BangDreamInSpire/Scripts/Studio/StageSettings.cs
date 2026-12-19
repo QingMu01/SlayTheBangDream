@@ -64,7 +64,7 @@ internal sealed record StageSettings
     {
         var path = OS.GetCmdlineUserArgs().FirstOrDefault()
                    ?? defaultPath ?? "res://Studio/standard.json";
-        var json = File.ReadAllText(ProjectSettings.GlobalizePath(path));
+        var json = Godot.FileAccess.GetFileAsString(path);
         var options = new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,

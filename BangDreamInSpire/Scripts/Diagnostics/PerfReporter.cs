@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BangDreamInSpire.Scripts.Utils;
 using Godot;
 using MegaCrit.Sts2.Core.Debug;
 using MegaCrit.Sts2.Core.Logging;
@@ -15,10 +16,16 @@ namespace BangDreamInSpire.Scripts.Diagnostics;
 internal static class PerfReporter
 {
     private const string Schema = "bangdream.perf.v1";
+    private const string LatestMarkdownName = "perf-latest.md";
+    private const string LatestJsonName = "perf-latest.json";
 
     private static readonly object WriteLock = new();
 
-    public static string ReportDirectory => ProjectSettings.GlobalizePath("user://logs/bangdream");
+    private static ModStorage? _storage;
+
+    private static ModStorage Storage => _storage ??= ModStorage.For(BangDreamConst.ModId);
+
+    public static string ReportStorageLabel => "mod storage data/";
 
     /// <summary>采集快照并生成报告文本。</summary>
     public static PerfReportPayload? Prepare(string reason, PerfConfig config, PerfFrameSampler? sampler)
@@ -30,11 +37,11 @@ internal static class PerfReporter
         List<string> mods = CollectMods();
         Dictionary<string, string> sceneDiagnostics = CollectSceneDiagnostics();
 
-        string directory = ReportDirectory;
+        ModStorage storage = Storage;
         string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         string baseName = $"perf-{stamp}";
-        string markdownPath = UniquePath(directory, baseName, ".md");
-        string jsonPath = Path.ChangeExtension(markdownPath, ".json");
+        string markdownPath = UniqueName(storage, baseName, ".md");
+        string jsonPath = $"{markdownPath[..^3]}.json";
 
         (string markdown, string json) = BuildReport(
             reason, config, timeline, frames, environment, settings, mods, sceneDiagnostics);
@@ -42,7 +49,6 @@ internal static class PerfReporter
         var payload = new PerfReportPayload
         {
             Reason = reason,
-            Directory = directory,
             MarkdownPath = markdownPath,
             JsonPath = jsonPath,
             Markdown = markdown,
@@ -70,15 +76,15 @@ internal static class PerfReporter
     {
         lock (WriteLock)
         {
-            Directory.CreateDirectory(payload.Directory);
-            File.WriteAllText(payload.MarkdownPath, payload.Markdown, new UTF8Encoding(false));
-            File.WriteAllText(payload.JsonPath, payload.Json, new UTF8Encoding(false));
-            File.WriteAllText(Path.Combine(payload.Directory, "perf-latest.md"), payload.Markdown, new UTF8Encoding(false));
-            File.WriteAllText(Path.Combine(payload.Directory, "perf-latest.json"), payload.Json, new UTF8Encoding(false));
+            ModStorage storage = Storage;
+            storage.WriteText(payload.MarkdownPath, payload.Markdown);
+            storage.WriteText(payload.JsonPath, payload.Json);
+            storage.WriteText(LatestMarkdownName, payload.Markdown);
+            storage.WriteText(LatestJsonName, payload.Json);
 
             try
             {
-                Rotate(payload.Directory, payload.RetainReports);
+                Rotate(storage, payload.RetainReports);
             }
             catch
             {
@@ -86,17 +92,17 @@ internal static class PerfReporter
         }
     }
 
-    private static string UniquePath(string directory, string baseName, string extension)
+    private static string UniqueName(ModStorage storage, string baseName, string extension)
     {
-        string path = Path.Combine(directory, baseName + extension);
+        string name = baseName + extension;
         int suffix = 2;
-        while (File.Exists(path))
+        while (storage.Exists(name))
         {
-            path = Path.Combine(directory, $"{baseName}-{suffix}{extension}");
+            name = $"{baseName}-{suffix}{extension}";
             suffix++;
         }
 
-        return path;
+        return name;
     }
 
     private static (string Markdown, string Json) BuildReport(
@@ -138,9 +144,9 @@ internal static class PerfReporter
 
         builder.AppendLine("## 0. 怎么把这份报告发给作者");
         builder.AppendLine();
-        builder.AppendLine("1. 直接把本文件（以及同目录的 `perf-latest.json`）发给作者；或");
-        builder.AppendLine("2. 在游戏内按 `` ` `` 打开控制台，输入 `bdperf zip`（或 `getlogs 你的名字`），");
-        builder.AppendLine("   把游戏根目录生成的 `BugReport-*.zip` 发给作者。");
+        builder.AppendLine("1. 把本模组 ModStorage 数据目录（用户数据目录 `mod_data/` 下 `bangdreaminspire-*` 文件夹的 `data/`）");
+        builder.AppendLine("   里的本文件（以及同目录的 `perf-latest.json`）发给作者；");
+        builder.AppendLine("2. `getlogs` 只打包游戏日志与存档，不包含诊断报告。");
         builder.AppendLine("3. 报告只包含本机运行数据，不会自动上传到任何服务器。");
         builder.AppendLine();
 
@@ -796,24 +802,26 @@ internal static class PerfReporter
         return array;
     }
 
-    private static void Rotate(string directory, int keep)
+    private static void Rotate(ModStorage storage, int keep)
     {
-        var markdownFiles = Directory.GetFiles(directory, "perf-*.md")
-            .Where(path => !Path.GetFileName(path).StartsWith("perf-latest", StringComparison.Ordinal))
-            .OrderBy(path => path, StringComparer.Ordinal)
+        var markdownFiles = storage.List()
+            .Where(name => name.StartsWith("perf-", StringComparison.Ordinal) &&
+                           name.EndsWith(".md", StringComparison.Ordinal) &&
+                           !name.StartsWith("perf-latest", StringComparison.Ordinal))
+            .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
 
         int removeCount = markdownFiles.Count - Math.Max(1, keep);
         for (int i = 0; i < removeCount; i++)
         {
-            string markdownPath = markdownFiles[i];
-            string? jsonPath = Path.ChangeExtension(markdownPath, ".json");
+            string markdownName = markdownFiles[i];
+            string jsonName = $"{markdownName[..^3]}.json";
             try
             {
-                File.Delete(markdownPath);
-                if (File.Exists(jsonPath))
+                storage.Delete(markdownName);
+                if (storage.Exists(jsonName))
                 {
-                    File.Delete(jsonPath);
+                    storage.Delete(jsonName);
                 }
             }
             catch

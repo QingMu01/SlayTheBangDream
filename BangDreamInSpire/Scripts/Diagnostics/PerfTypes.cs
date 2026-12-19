@@ -148,7 +148,6 @@ internal sealed class PerfFrameSnapshot
 internal sealed class PerfReportPayload
 {
     public string Reason = "";
-    public string Directory = "";
     public string MarkdownPath = "";
     public string JsonPath = "";
     public string Markdown = "";

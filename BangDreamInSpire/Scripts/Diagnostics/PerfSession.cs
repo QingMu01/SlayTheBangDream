@@ -68,7 +68,7 @@ internal static class PerfSession
 
         _logger.Info(
             $"[BDS-Perf] 已启用: spike_threshold={FrameSpikeThresholdMs}ms, " +
-            $"report_dir={PerfReporter.ReportDirectory}");
+            $"report_dir={PerfReporter.ReportStorageLabel}");
     }
 
     private static void SubscribeLifecycleEvents()

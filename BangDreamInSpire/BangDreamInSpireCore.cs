@@ -77,11 +77,11 @@ public static class BangDreamInSpireCore
                         SaveScope.Global,
                         config => config.Enabled,
                         (config, value) => config.Enabled = value),
-                    ModSettingsText.Literal("记录启动/卡顿诊断报告（logs/bangdream，可随 getlogs 一起打包）。修改后需重启游戏生效。"))
+                    ModSettingsText.Literal("记录启动/卡顿诊断报告到本模组 ModStorage 数据目录。修改后需重启游戏生效。"))
                 .AddParagraph(
                     "perf_diagnostics_hint",
                     ModSettingsText.Literal("说明"),
-                    ModSettingsText.Literal("默认关闭，关闭时不加载任何采样逻辑。玩家反馈卡顿时打开本项并重启游戏，复现后执行 getlogs 把 zip 发给作者。"))));
+                    ModSettingsText.Literal("默认关闭，关闭时不加载任何采样逻辑。玩家反馈卡顿时打开本项并重启游戏，复现后把 ModStorage 数据目录里的 perf-latest.md/json 发给作者（getlogs 不包含这些报告）。"))));
     }
 
     private static void InitializeCore()

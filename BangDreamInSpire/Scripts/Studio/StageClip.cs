@@ -58,7 +58,9 @@ public sealed record ClipSettings
         var path = Path.GetFullPath(file.Path, root);
         if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new ArgumentException($"素材路径越界 {file.Path}");
-        var bytes = File.ReadAllBytes(path);
+        var bytes = Godot.FileAccess.GetFileAsBytes(path);
+        if (bytes.Length == 0)
+            throw new InvalidDataException($"无法读取素材 {file.Path}");
         if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"素材 SHA-256 不符 {file.Path}");
         var image = new Image();

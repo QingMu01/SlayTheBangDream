@@ -38,7 +38,8 @@ BDS-Perf 是 `BangDreamInSpire` 内的轻量诊断模块（`Scripts/Diagnostics/
 
 ## 3. 报告在哪、怎么发
 
-报告写入 `user://logs/bangdream/`（Windows 为 `%APPDATA%…` 下的用户数据目录，Linux 为 `~/.local/share/SlayTheSpire2/logs/bangdream/`）：
+报告写入本模组的 ModStorage 数据目录：`user://<平台>/<账号ID>/mod_data/bangdreaminspire-<hash>/data/`
+（Linux 在 `~/.local/share/SlayTheSpire2/` 下，Windows 在 `%APPDATA%…` 下的用户数据目录）：
 
 - `perf-latest.md` / `perf-latest.json`：最近一次报告；
 - `perf-<yyyyMMdd-HHmmss>.md|json`：历史报告，默认保留 6 份。
@@ -52,9 +53,9 @@ BDS-Perf 是 `BangDreamInSpire` 内的轻量诊断模块（`Scripts/Diagnostics/
 
 自动报告在主线程只做数据快照与文本生成，文件写入放到后台串行队列；退出路径同步写盘。
 
-玩家上报方式（报告开头也会写）：直接发 `perf-latest.md` + `perf-latest.json`，或在游戏内按 `` ` `` 执行 `getlogs 名字`，把生成的 `BugReport-*.zip` 发出来。
+玩家上报方式（报告开头也会写）：到上述 ModStorage 数据目录发送 `perf-latest.md` + `perf-latest.json`。
 
-> `user://logs/` 会被 `getlogs` **递归打包**，所以报告会自动包含在 `BugReport-*.zip` 里，不需要玩家手动找文件。
+> `getlogs` 只递归打包 `user://logs/` 与存档，**不包含** ModStorage 里的诊断报告；需要报告时要单独发这两个文件。
 
 ## 4. 开关（RitsuLib 设置页）
 
