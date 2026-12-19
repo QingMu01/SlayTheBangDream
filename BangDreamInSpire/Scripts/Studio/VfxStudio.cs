@@ -212,14 +212,14 @@ public partial class VfxStudio : Node2D
                 note.HitTriggered += _ => GD.Print($"[studio] hit t={_time:F3}");
                 break;
             case SurgeWaveVfx wave:
-                var chord = _layout.Point("player") + SurgeWaveVfx.ChordAnchorOffset;
+                var chord = _layout.Point("player") + SoundWaveChord.AnchorOffset;
                 var relay = cue.From != "player";
                 var source = relay ? SurgeWaveVfx.RelayOrigin(start, target, _layout.Size(cue.From).X) : chord;
                 wave.FitTarget(_layout.Size(cue.Target));
                 wave.Configure(source, target, chord, cue.Index, cue.Hits, relay, cue.Charge, SurgeWaveVfx.HitWaitStandard);
                 break;
             case SurgeHitVfx hit:
-                var origin = cue.From == "player" ? start + SurgeWaveVfx.ChordAnchorOffset : start;
+                var origin = cue.From == "player" ? start + SoundWaveChord.AnchorOffset : start;
                 hit.ConfigureStage(target, _layout.Point("player"), (target - origin).Angle(), cue.Index,
                     cue.Index == cue.Hits - 1, cue.Echoes);
                 hit.FitTarget(_layout.Size(cue.Target));

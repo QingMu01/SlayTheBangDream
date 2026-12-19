@@ -3,8 +3,6 @@ using Godot;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
-using MegaCrit.Sts2.Core.Saves;
-using MegaCrit.Sts2.Core.Settings;
 using MegaCrit.Sts2.Core.TestSupport;
 
 namespace BangDreamInSpire.Scripts.Nodes.VFX;
@@ -18,13 +16,9 @@ public partial class SurgeWaveVfx : Node2D
     // 与卡牌 WithWaitBeforeHit 共用，蓄势另计角色攻击动画等待。
     public const float HitWaitFast = 0.08f;
     public const float HitWaitStandard = 0.12f;
-    internal static readonly Vector2 ChordAnchorOffset = new(114f, -36f);
 
     private ColorRect _packet = null!;
-    private ColorRect _chord = null!;
-    private Polygon2D _core = null!;
-    private Vector2 _coreBaseScale;
-    private Color _coreBaseColor;
+    private SoundWaveChord _chord = null!;
 
     private Vector2 _origin;
     private Vector2 _target;
@@ -80,29 +74,9 @@ public partial class SurgeWaveVfx : Node2D
         }
     }
 
-    public static float TravelSeconds =>
-        IsInstantMode ? 0.05f : IsFastMode ? HitWaitFast : HitWaitStandard;
+    public static float TravelSeconds => SoundWaveChord.Wait(HitWaitFast, HitWaitStandard);
 
-    private static FastModeType? CurrentFastMode
-    {
-        get
-        {
-            // 单独预览 / 编辑器里没有存档管理器，按普通模式取时长。
-            var saveManager = SaveManager.Instance;
-            return saveManager?.PrefsSave?.FastMode;
-        }
-    }
-
-    private static bool IsFastMode => CurrentFastMode == FastModeType.Fast;
-
-    private static bool IsInstantMode => CurrentFastMode == FastModeType.Instant;
-
-    /// <summary>蓄势时长需与 <c>CreatureCmd.TriggerAnim</c> 的快速模式缩放一致。</summary>
-    public static float AttackAnimWait(float attackAnimDelay) => IsInstantMode
-        ? 0.05f
-        : IsFastMode
-            ? Mathf.Min(attackAnimDelay * 0.5f, 0.25f)
-            : attackAnimDelay;
+    public static float AttackAnimWait(float attackAnimDelay) => SoundWaveChord.AttackAnimWait(attackAnimDelay);
 
     public static SurgeWaveVfx? Create(
         Creature caster, Creature? previousTarget, Creature target, int index, int totalHits, float attackAnimDelay)
@@ -117,7 +91,7 @@ public partial class SurgeWaveVfx : Node2D
 
         var casterPoint = casterNode.VfxSpawnPosition;
         var targetPoint = targetNode.VfxSpawnPosition;
-        var chordPoint = casterPoint + ChordAnchorOffset;
+        var chordPoint = casterPoint + SoundWaveChord.AnchorOffset;
 
         var previousNode = index > 0 && previousTarget != null ? room.GetCreatureNode(previousTarget) : null;
         var origin = previousNode == null
@@ -164,10 +138,7 @@ public partial class SurgeWaveVfx : Node2D
     public override void _Ready()
     {
         _packet = GetNode<ColorRect>("Packet");
-        _chord = GetNode<ColorRect>("Chord");
-        _core = GetNode<Polygon2D>("Chord/Core");
-        _coreBaseScale = _core.Scale;
-        _coreBaseColor = _core.Color;
+        _chord = new SoundWaveChord(GetNode<ColorRect>("Chord"));
 
         if (VfxPreviewSupport.AutoPlayOnReady)
             Replay();
@@ -193,10 +164,7 @@ public partial class SurgeWaveVfx : Node2D
         _packet.SetInstanceShaderParameter("quad_size", size);
         _packet.SetInstanceShaderParameter("front_count", (float)count);
 
-        var strings = Math.Min(_index, 7) + 1;
-        _chord.Position = ToLocal(_chordPoint) - _chord.PivotOffset + Vector2.Right * (strings - 1) * 6f;
-        _chord.SetInstanceShaderParameter("front_count", (float)strings);
-        _chord.SetInstanceShaderParameter("front_gap", 12f);
+        _chord.Place(ToLocal(_chordPoint), Math.Min(_index, 7) + 1);
 
         ApplyState(0f);
         var duration = _charge + _flight + TailSeconds;
@@ -222,23 +190,8 @@ public partial class SurgeWaveVfx : Node2D
         var charge = Mathf.Clamp(time / Mathf.Max(_charge, 0.001f), 0f, 1f);
         var flight = Mathf.Clamp((time - _charge) / _flight, 0f, 1f);
         var tail = Mathf.Clamp((time - _charge - _flight) / TailSeconds, 0f, 1f);
-        ApplyChord(time - _charge, charge);
+        _chord.Apply(time - _charge, charge, _relay ? 0.44f : 1f);
         ApplyPacket(charge, flight, tail);
-    }
-
-    private void ApplyChord(float sinceLaunch, float charge)
-    {
-        var release = Mathf.Clamp(sinceLaunch / 0.09f, 0f, 1f);
-        var pull = Mathf.Sin(charge * Mathf.Pi * 0.5f);
-        var recoil = Mathf.Sin(release * Mathf.Tau) * (1f - release);
-        var strength = _relay ? 0.44f : 1f;
-        var bow = -16f * pull * (1f - release) + 24f * recoil;
-        _chord.SetInstanceShaderParameter("bow", bow);
-        _chord.SetInstanceShaderParameter("intensity", strength * (1f - release) * (0.25f + 0.75f * pull));
-        _chord.SetInstanceShaderParameter("half_height", Mathf.Lerp(38f, 82f, pull));
-        var snap = Mathf.Clamp(1f - Mathf.Abs(sinceLaunch) / 0.066f, 0f, 1f);
-        _core.Scale = _coreBaseScale * (0.45f + snap * 0.75f);
-        _core.Color = _coreBaseColor with { A = _coreBaseColor.A * strength * snap };
     }
 
     private void ApplyPacket(float charge, float flight, float tail)
