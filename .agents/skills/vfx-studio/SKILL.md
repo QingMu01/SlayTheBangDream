@@ -9,14 +9,14 @@ description: 在 SlayTheBangDream 的 Godot 战斗舞台预览、调参和录制
 
 ## 准备画面
 
-1. 从实际调用点确认起点、目标、图层、时序、体型适配和连击。选 `standard`、`surge` 或将预设另存到 `.scratch/vfx/<effect>/`。有战斗采集时使用 `--layout`，核对敌人数和编号。
+1. 从实际调用点确认起点、目标、图层、时序、体型适配和连击。选 `standard`、`oscillation`、`surge` 或将预设另存到 `.scratch/vfx/<effect>/`。有战斗采集时使用 `--layout`，核对敌人数和编号。
 2. 简单特效用 `--effect`、`--target` 和 `--set`。多幕使用 JSON，飞行类可用 `on_hit` 触发命中。原图或图集按[素材约定](../vfx-authoring/references/asset-selection.md)保存后用 `--asset`。外部服务离线时复用本地候选。
 3. 先用 `check` 核对日志中的角色、定位点、事件顺序和时间。若显示模型占位，核对资源后再判断角色遮挡。修改 C# 后重新构建，修改工程图片后重新导入。
 
 ```bash
-python3 tools/vfx/studio.py check standard surge
+python3 tools/vfx/studio.py check standard oscillation surge
 python3 tools/vfx/studio.py preview standard --guides --no-build
-python3 tools/vfx/studio.py record standard surge --no-build
+python3 tools/vfx/studio.py record oscillation surge --no-build
 ```
 
 ## 调整与交付

@@ -425,72 +425,50 @@ public sealed class MyMechanic : IBangDreamMechanic
 玻璃板/画框（实测录帧结论）。所以身印只在胸口留一枚**与槽位同尺寸的小印**，大框留在牌上——两处反馈
 靠这只小印、同一对 shader、同一套配色与节拍认亲。相关实现坑见 `docs/vfx-authoring.md` 5.1 第七条。
 
-### 12.3 卡牌专属特效：震荡（声学重构）
+### 12.3 卡牌专属特效：震荡（击弦与群体火花）
 
-「震荡」是祥子的初始攻击（1 费、全体、8 伤害、`余音` 关键字），命中后按「可命中敌人数 × 每敌余音」
-获得 `余音`。特效分施法 / 命中两幕，全部由**程序化 shader** 画，不新增序列帧。
+祥子在琴键右端击弦，一道蓝白声波贯穿敌阵。整排敌人同拍迸出暖金和冰蓝火花，火星沿不同方向散开。
+蓝色余音球从各自的命中点飞回祥子。声波只表现传播，命中点用短闪和火花交代冲击。
 
-| 项 | 事实 | 出处 |
-|---|---|---|
-| 触发 | `Oscillation.OnPlay`：`WithAttackerFx` 放施法幕、`WithHitVfxNode` 放命中幕 | `ItsCrychic/Scripts/Cards/Saki/Attack/Oscillation.cs` |
-| 时序 | `WithWaitBeforeHit(FrontTravelSeconds×0.85, FrontTravelSeconds)`，伤害落在波前压到目标的那一刻；等待时长与 `OscillationWaveVfx.FrontTravelSeconds` **同一个常量**，改波速只改那一处 | 同上 |
-| 回波数量 | 命中幕尾段飞回演奏者的**能量球**数 = 该目标给与的 `余音` 数（`Create(target, caster, gainPerEnemy)`），抵达时接 `NLingeredOrbitVfx` 的聚集动画 | `OscillationHitVfx.Create` |
-| 基类 | 两者都是 `Node2D`，不参与结算（命中幕不阻塞，可超出伤害动画时长） | 按 §2 判定 |
-| 时长 | 施法 0.34s（波前 0.15s 抵达敌阵）；命中 0.58s（含 0.24s 回程 + 0.14s 抵达收束） | 场景脚本常量 |
+**触发与时序**
 
-**声学语汇：三件事被写进形状与运动，而不只是换色**
+[震荡](../ItsCrychic/Scripts/Cards/Saki/Attack/Oscillation.cs) 是祥子的初始攻击，1 费，对全体造成 8 点基础伤害。
+`RegisterArchaicToothTranscendence` 将它与先古牌「激荡」关联。
 
-1. **疏密波**：声音是压缩与稀疏的交替。施法幕的波包由「前缘 + 3 道压缩峰」组成，只有前缘之后
-   （半径更小）才有波，前缘之外全空——波才有方向，不是光圈在放大。见 `oscillation_pressure_wave.gdshader`。
-2. **谐波衰减**：高次分音先死。传播中后峰先消失（振幅 0.72/0.46/0.24 → 0.40/0.10/0）、各峰变宽
-   （`crest_softness` 0.72→1.55）、峰间距被拉开（62/132/216 → 158/352/570px）。三件事分开调，
-   合成「一道尖前缘在跑、越跑越软」而不是等距同心环。
-3. **反射驻波**：波压到目标表面后，入射与反射在目标前方叠加成驻波——压力腹点贴表面、节线平行于表面、
-   间距 λ/2。命中幕用竖条纹演这一片驻波（`oscillation_interference.gdshader`），条纹位置不动、
-   整体亮度按拍频（响—弱—更弱）跳动；同时被压平的前缘线在表面上左右急颤、振幅指数衰减——
-   「震荡」本体就落在这一条线上。
+- `WithAttackerFx` 创建一次 `OscillationWaveVfx`。击弦等待取角色的 `AttackAnimDelay`，飞行时间与
+  `WithWaitBeforeHit` 共用 `FrontTravelSeconds`。普通模式为 0.15 + 0.15 秒，快速模式为 0.075 + 0.1275 秒，
+  瞬时模式两段均为 0 秒。
+- `WithHitVfxNode` 为每个受击目标创建 `OscillationHitVfx`。各目标同拍命中，火花的角度、大小和消散速度由来波方向、
+  与演奏者的距离及命中框尺寸决定。两幕均继承 `Node2D`，由 `BangDreamPreloadManager.CombatAssets` 预载。
+- 每个目标显示 1 颗余音球，升级后显示 2 颗。实际获得的余音由 `SecondaryResourceCmd.Gain` 按攻击结算后的
+  `HittableEnemies.Count × gainPerEnemy` 计算。击杀会使入账数量与画面中的球数不同。
 
-**线 ↔ 弧互换**是这张牌的角色语法（键盘/弦）：施法幕起点是一根**击弦竖线**（`blur_rain` 拉伸，
-由抖到静），声一离体就成弧；命中幕的弧压到目标又**塌回一条竖线**，碎开后再化回弧飞回演奏者。
+**各幕相对时间**
 
-**层与时长**（场景节点名即契约）
-
-| 幕 | 层 | 作用 | 起止 |
+| 场景 | 节点 | 动作 | 时间 |
 |---|---|---|---|
-| 施法 | `Packet`（ColorRect + 压力波包 shader） | 主体：疏密波包 | 0–0.30s |
-| 施法 | `Source/String`·`StringNear`·`StringFar`·`Core` | 声源：击弦竖线由抖到静 + 击弦核 | 0–0.16s |
-| 命中 | `Front`（`oscillation_wavefront`） | 迎面波前压入 → 压平成竖线 → 余振 | 0–0.30s |
-| 命中 | `Fringe`（`oscillation_interference`） | 反射驻波条纹（峰值所在） | 0.03–0.30s |
-| 命中 | `Core` | 接触点高压核心 | 0–0.11s |
-| 命中 | `Shards/Shard0..5`（2×2 碎晶图集） | 节线断裂的碎片 | 0.15–0.39s |
-| 命中 | `Reflection`（`oscillation_wavefront`，转 180°） | 反向反射波 | 0.13–0.38s |
-| 命中 | `Notes/Note0..2`（能量球）+ `Trail0..2`（短拖尾） | 余音回波（数量 = 该目标给与的余音） | 0.17–0.41s |
-| 命中 | `Absorb/Ring` | 抵达：环收束成一点，接环绕件聚集 | 0.41–0.55s |
+| `oscillation_wave_vfx` | `Chord`、`Chord/Core` | 琴弦拉紧，在离弦处闪出暖光并回弹 | 蓄势开始至离弦后 0.09 秒 |
+| `oscillation_wave_vfx` | `Packet/Span` 及其实例 | 主波和反相细线沿相邻目标连续展开 | 离弦至命中，抵达后约 0.05 秒淡出，0.13 秒释放 |
+| `oscillation_hit_vfx` | `Front`、`Fringe` | 短星芒收缩，冷暖火星以不同初速飞散 | 命中起约 0.17–0.25 秒，星芒持续其中的 58% |
+| `oscillation_hit_vfx` | `Notes/Note0..2` 下的 `Orb`、`Trail` | 玻璃球沿弧线回程，短拖尾随航向收细 | 约 0.17 秒起，按距离错开至多 0.018 秒，第二颗晚 0.05 秒，各飞行 0.26 秒 |
+| `oscillation_hit_vfx` | `Absorb/Ring` | 有余音时在演奏者身前收束 | 0.44–0.58 秒 |
 
-注意命中幕的 `_noteCount` 只决定「用前几个 Notes 槽位」，槽位本身固定 3 个（升级后每敌给 2 点余音）。
+**与激荡共用的实现**
 
-**回波为什么是能量球而不是音符**：音符贴图（`icon_music_note.png`，余音环绕件同款）在实战尺寸下
-字形结构太细，读成一个歪斜的怪符号而不是「被吸回来的东西」。改成**玻璃球状的能量球 + 锥形短拖尾**，
-两层都由程序化 shader 画，且刻意保留声学身份：
+`SoundWaveChord` 将击弦点放在演奏者的 `VfxSpawnPosition + (114, -36)`。
+`SoundWaveRibbon` 将世界落点转为局部坐标，在琴键两侧分别按水平距离排序。
+`oscillation_pressure_wave` 按累计路程保持相位连续，振幅随目标高度调整，在落点处收窄。
+`SoundWaveImpact` 驱动短闪和火花，震荡的短闪使用 `oscillation_interference`，两张牌的火花共用 `oscillation_wavefront`。
 
-| 层 | shader | 画什么 | 为什么 |
-|---|---|---|---|
-| `Orb` | `oscillation_echo_orb` | 热核 + 薄壳 + 壳内填充/内环 + 壳外辉光 + 两处斜向高光 | 「被团住的声音」：薄壳是被拘住的压力波前，壳半径按 `phase` 呼吸、内环相位随飞行推进——球在响，不是一张静止贴图；两处高光给出玻璃珠的镜面感，避免糊成一团雾 |
-| `Trail` | `oscillation_echo_trail` | 沿航向二次收细、亮度按 `(1-t)^3` 衰减的锥形尾迹 | 拉伸一张光斑贴图会等宽等亮、读成一根横杠；锥形收细才有「甩出去」的方向感 |
-
-三颗球的画布边长 131/118/105px（可见球径约为它的 0.42，即 55/50/44px）、壳色三种同族蓝，读成不同分音；整颗球按航向拉伸 1.10:0.93
-给速度感，拖尾作为子节点跟随、只需在局部 -x 方向铺开。余音的身份靠蓝色系（与环绕件同族）承接，不靠字形。
-
-**素材来源**：回波球与拖尾**不用贴图**（两支 shader，随仓库入库）；`oscillation_shard.png`
-（LOCAL，Polaris `fx_301403_tex_002` uuid `9d0b74d2-b8d6-4580-a163-79ee596bd38e`，2×2 白色弧形划痕）
-作碎片。`dot.png`（击弦核心）直接引用本体 BODY，`whiteRing.png`（抵达收束环）复用工程 LOCAL。碎晶按
-`check_asset_origin.py` 判为 LOCAL 才复制进 `images/vfx/oscillation/`；同名同目录的两个新 shader
-（`oscillation_pressure_wave` / `oscillation_wavefront` / `oscillation_interference`）随仓库入库。
+`SoundWaveEcho` 驱动回程，`oscillation_echo_orb` 和 `oscillation_echo_trail` 绘制球壳、高光和锥形尾迹。
+震荡前两颗球的画布边长为 78、69 px，第二颗沿浅弧返回。收束环贴图的来源见 §12.4。
+在 Studio 运行 `python3 tools/vfx/studio.py preview oscillation` 复放[三目标预设](../BangDreamInSpire/Studio/oscillation.json)。
+预设在 0.20 秒起手，0.50 秒同时命中。将各命中事件的 `echoes` 设为 2 可查看升级效果。
 
 ### 12.4 卡牌专属特效：激荡（震荡的先古升格）
 
-祥子击弦，一道冰蓝色弧波从琴键右端弹出。命中时，暖白星芒在敌人身上短促闪现，两段波纹向外荡开。
-弧波从这名敌人身侧弹向下一名敌人，每次接力时数量翻倍。三颗蓝色余音沿弧线飞回祥子。
+「激荡」沿用「震荡」的击弦、声波和火花。声波在敌人之间接力，每击增加一根琴弦，波前数量随伤害翻倍。
+命中时蓝金星芒迸出火星与碎晶，末击向两侧散得更远。每击有三颗蓝色余音球飞回祥子。
 
 **触发与时序**
 
@@ -503,37 +481,37 @@ public sealed class MyMechanic : IBangDreamMechanic
   多目标的 `WithHitVfxNode` 早于目标收窄执行，会给每个存活敌人都创建命中幕。
 - `AfterAttackHit` 每击给予 3 点余音。资源溢出转换可能拉长下一击前的间隔。两幕均继承 `Node2D`，回波动画独立于资源结算。
 
-**轮廓与接力**
+**传播与接力**
 
-- 弧波的两端圆收，颜色从淡青高光渐变至蓝色内沿。弧波和音爆使用 `blend_mix`，每道波之间留出空隙，避免叠成一片白光。
-  `Packet` 沿传播方向旋转，按 `2^i` 展开成 1、2、4、8 道，绘制上限为 8 道。琴弦按 `i + 1` 累积，最多 8 根。
-- 首击从演奏者的 `VfxSpawnPosition + (114, -36)` 起手。速度线随离弦距离淡入，给脸部留空。
-  `Surge.PreviousLiveTarget` 只取仍存活的上一名敌人。接力起点沿目标方向偏移上一个命中框宽度的 30%，最多半程，避免近距离反向。
-  上一名敌人死亡时从琴键重新击发，沿用当前击次的道数。
-- 抵达时弧波收束至目标命中框的高度，半高限制在 68–120 px。音爆按来波方向和目标体型调整。
-  星芒向内收缩时，外侧的两段波纹错开并向外扩散，入射弧波从接触点向两端消退。末击的弧波穿出更远，音爆多停留 0.04 秒。
+- 首击从琴键发出。`Surge.PreviousLiveTarget` 选取仍存活的上一名敌人。接力起点朝下一个目标偏移上一个
+  命中框宽度的 30%，最多半程，避免近距离反向。上一名敌人死亡时从琴键重新击发，保留当前击次的强度。
+- `Ribbon/Span` 在蓝白声波中加入金色谐波。`Packet` 沿来波方向展开压缩波前，按 `2^i` 从 1 道增至
+  2、4、8 道，上限 8 道。琴弦数量为 `i + 1`，上限 8 根。抵达时波前半高收至目标命中框高度的 40%，
+  限制在 39–94 px。波前随接触消退，给火花让出落点。
+- 每击加强短闪和散射，末击额外向两侧撒出 8 枚火星。火花持续时间以震荡为基准，前四击每击延长 0.013 秒，
+  末击再延长 0.046 秒。碎晶亮度较低，留出火花的轮廓。回波球的画布边长为 94、85、76 px。
 
-**场景与各幕相对时间**
+**各幕相对时间**
 
 | 场景 | 节点 | 动作 | 时间 |
 |---|---|---|---|
-| `surge_wave_vfx` | `Chord`、`Chord/Core` | 琴弦拉紧、回弹，离弦时闪出暖色星芒 | 蓄势开始至离弦后 0.09 秒 |
-| `surge_wave_vfx` | `Packet` | 弧波展开、收束、向两端消退 | 蓄势期间显形，抵达后持续 0.13 秒，末击 0.21 秒 |
-| `surge_hit_vfx` | `Front` | 命中点的短星芒与两段波纹 | 0–0.14 秒，末击至 0.18 秒 |
+| `surge_wave_vfx` | `Chord`、`Chord/Core` | 拉弦回弹，接力时减弱琴键处的亮度 | 蓄势开始至离弦后 0.09 秒 |
+| `surge_wave_vfx` | `Ribbon/Span`、`Packet` | 起伏的声波带着逐击增多的波前向目标推进 | 波前在蓄势时显形，抵达后约 0.03–0.04 秒淡出，声波约 0.05–0.09 秒淡出，整幕在抵达后 0.13 秒释放，末击为 0.21 秒 |
+| `surge_hit_vfx` | `Front`、`Fringe` | 蓝金交叉短闪、火花和末击外层火星 | 命中起约 0.18–0.35 秒，星芒持续其中的 58% |
 | `surge_hit_vfx` | `Shards/Shard0..11` | 碎晶从 4 片起，每击增加 2 片，末击额外 3 片，最多 12 片 | 0.025–0.255 秒 |
-| `surge_hit_vfx` | `Notes/Note0..2` 下的 `Orb` 与 `Trail` | 按本击余音量显示 0–3 颗回波球 | 从 0.17 秒起每隔 0.05 秒出发一颗，各飞行 0.26 秒 |
+| `surge_hit_vfx` | `Notes/Note0..2` 下的 `Orb`、`Trail` | 按本击余音量显示 0–3 颗回波球 | 从 0.17 秒起每隔 0.05 秒出发一颗，各飞行 0.26 秒 |
 | `surge_hit_vfx` | `Absorb/Ring` | 有余音时在演奏者身前收束 | 0.44–0.58 秒 |
 
 **素材与复放**
 
-`surge_pressure_wave` 绘制琴弦和弧波，`surge_impact_front` 绘制音爆。回波复用 `oscillation_echo_orb` 和
-`oscillation_echo_trail`，亮度与尾长由激荡场景单独设置。两幕由 `BangDreamPreloadManager.CombatAssets` 预载。
+`surge_pressure_wave` 绘制两张牌的琴弦和激荡的压缩波前，`surge_impact_front` 绘制激荡的命中短闪。
+声波、火花和余音球共用 §12.3 的 shader。两幕由 `BangDreamPreloadManager.CombatAssets` 预载。
 
 | 用途 | 资源与来源 | SHA-256 |
 |---|---|---|
-| 碎晶 | 工程 LOCAL，`images/vfx/oscillation/oscillation_shard.png`，2×2，Polaris 原件见 §12.3 | `cb03ad66b156a2f668137311529dc9fcc6ac782d1044dc2082a5d16bd72e9143` |
-| 收束环 | 工程 LOCAL，`images/vfx/whiteRing.png`，更早来源未记录 | `e1238122d25922a550cbb9a4360e5f09b0f516355eb582fa9e804a9e020fd0ab` |
-| 碎晶和收束环的加色材质 | 本体 BODY，`res://themes/canvas_item_material_additive_shared.tres` | 按本体 UID 引用 |
+| 激荡碎晶 | 工程 LOCAL，`images/vfx/oscillation/oscillation_shard.png`，`uid://2412o0k2j8wd`，Polaris `fx_301403_tex_002`，`9d0b74d2-b8d6-4580-a163-79ee596bd38e`，2×2 图集 | `cb03ad66b156a2f668137311529dc9fcc6ac782d1044dc2082a5d16bd72e9143` |
+| 两张牌的收束环 | 工程 LOCAL，`images/vfx/whiteRing.png`，`uid://cuaw8f1xw0rsa`，更早来源未记录 | `e1238122d25922a550cbb9a4360e5f09b0f516355eb582fa9e804a9e020fd0ab` |
+| 激荡碎晶和收束环的加色材质 | 本体 BODY，`res://themes/canvas_item_material_additive_shared.tres` | 按本体 `uid://c4ycqv0gdxvmr` 引用 |
 
 运行 `python3 tools/vfx/studio.py preview surge` 复放[三目标预设](../BangDreamInSpire/Studio/surge.json)。
 预设在 0.20、0.65、1.10 秒起手，在 0.47、0.92、1.37 秒触发命中。舞台和实战共用 `RelayOrigin`、`FitTarget` 与起手偏移。
@@ -580,7 +558,7 @@ public sealed class MyMechanic : IBangDreamMechanic
 **素材来源**：三支新 shader 随仓库入库——`touch_key_slice`（MIX 底形/键面 + 抹除）、`touch_key_core`（ADD 窄亮芯 /
 短亮边 / 抹键线，同一支靠旋转改朝向）、`touch_key_echo_sliver`（MIX 声纹）。C 直接复用核心既有的回波球与拖尾 shader，
 收束环复用工程 `res://BangDreamInSpire/images/vfx/whiteRing.png`（LOCAL），施法幕触点的柔光引用本体
-`res://images/vfx/dot.png`（BODY，与震荡的接触热核同一张）。不新增 PNG、无 Polaris 导出。
+`res://images/vfx/dot.png`（BODY）。不新增 PNG、无 Polaris 导出。
 
 **已知限制**：
 

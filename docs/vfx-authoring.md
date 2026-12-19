@@ -193,8 +193,9 @@ GODOT=$(dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:God
 **九、`Control` 的旋转轴是 `pivot_offset`，不是中心。** 用 `ColorRect` 当 shader 画布时，按默认
 `pivot_offset = 0` 直接写 `Rotation`，整块画布会绕**左上角**转——转 180° 就把画布搬到另一个象限，
 里面的波带于是「飘在半空」。症状极具欺骗性：单看该层像是位置错了，其实是画布被搬走了。
-凡是会旋转的 `ColorRect`，摆位时都要 `Position = -size * 0.5`、`Size = size`、`PivotOffset = size * 0.5`
-三件一起写（见 `OscillationHitVfx.ConfigureQuad`）。录帧定位时按「上方是否有游离亮块」逐帧扫一遍
+绕中心旋转的画布将 `Position` 设为 `-size * 0.5`，`Size` 设为 `size`，`PivotOffset` 设为 `size * 0.5`，
+见 `SoundWaveEcho.ConfigureQuad`。连接多个目标时，每段应绕起点旋转，见 `SoundWaveRibbon.Configure`。
+录帧定位时按「上方是否有游离亮块」逐帧扫一遍
 上半屏，比盯着成片找更快。
 
 **十、羽化要逐层检查，新加的那一层最容易漏。** 用 `ColorRect` + shader 分层堆特效时，每一层的四条画布边
@@ -226,7 +227,7 @@ GODOT=$(dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:God
 「顶点色 × `modulate` × 纹理色」，直接 `COLOR = vec4(...)` 会把它整条覆盖掉：之后写
 `node.Modulate = new Color(1,1,1,alpha)` 看起来**完全没生效**（不报错、不警告；症状是「淡入淡出突然跳变」或
 「节点该消失了还挂在画面上」）。需要 alpha 时在 shader 里加 `instance uniform float alpha`，脚本用
-`SetInstanceShaderParameter("alpha", ...)` 驱动（参考 `touch_key_slice.gdshader`；震荡各层用 `intensity` 是同一套做法）。
+`SetInstanceShaderParameter("alpha", ...)` 驱动。可参考 `touch_key_slice.gdshader`，以及 `SoundWaveEcho` 驱动球体的 `intensity` 和尾迹的 `strength`。
 只有不覆写 `COLOR` 的层——例如带 `CanvasItemMaterial` 的 `Sprite2D`——才继续用 `modulate`。
 
 **十六、程序化多边形在参数两端会退化成零面积，`DrawColoredPolygon` 直接不画。** 用采样多边形画
