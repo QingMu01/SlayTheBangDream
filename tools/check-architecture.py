@@ -16,8 +16,6 @@ CORE_SCRIPTS = f"{CORE}/Scripts"
 # 允许的例外：相对路径 -> 原因。逐项删除时先从这里移除，脚本会提示过期条目。
 ALLOWLIST: dict[str, str] = {
     # --- 内容模组对核心 Nodes 的残留（待抽 VFX/商人 UI 契约） ---
-    "ItsCrychic/Scripts/Cards/Saki/Attack/Oscillation.cs": "依赖核心 VFX 节点类型",
-    "ItsCrychic/Scripts/Cards/Saki/Attack/TouchKeyShadowless.cs": "依赖核心 VFX 节点类型",
     "ItsCrychic/Scripts/Nodes/MegaScripts/CrychicMerchant.cs": "继承核心商人 UI 基类",
     # --- 核心机制对 Nodes 的残留（待抽 VFX 工厂/UI 桥） ---
     "BangDreamInSpire/Scripts/Mechanics/ExtraDeck/ExtraCardMerchantManager.cs": "商人库存 UI 直接操作节点",

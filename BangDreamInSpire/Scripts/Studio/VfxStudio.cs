@@ -1,4 +1,4 @@
-#if TOOLS
+﻿#if TOOLS
 using System.Text.Json;
 using BangDreamInSpire.Scripts.Interfaces.Mechanics;
 using BangDreamInSpire.Scripts.Mechanics.Break;
@@ -201,7 +201,6 @@ public partial class VfxStudio : Node2D
 
     private void Configure(Node2D effect, Cue cue, Vector2 start, Vector2 target)
     {
-        var angle = (target - start).Angle();
         switch (effect)
         {
             case BangDreamCardTrailVfx trail:
@@ -210,38 +209,6 @@ public partial class VfxStudio : Node2D
             case MusicNoteFlyingVfx note:
                 note.SetPath(start, target);
                 note.HitTriggered += _ => GD.Print($"[studio] hit t={_time:F3}");
-                break;
-            case SurgeWaveVfx wave:
-                var chord = _layout.Point("player") + SoundWaveChord.AnchorOffset;
-                var relay = cue.From != "player";
-                var source = relay ? SurgeWaveVfx.RelayOrigin(start, target, _layout.Size(cue.From).X) : chord;
-                wave.FitTarget(_layout.Size(cue.Target));
-                wave.Configure(source, target, chord, cue.Index, cue.Hits, relay, cue.Charge, SurgeWaveVfx.HitWaitStandard);
-                break;
-            case SurgeHitVfx hit:
-                var origin = cue.From == "player" ? start + SoundWaveChord.AnchorOffset : start;
-                hit.ConfigureStage(target, _layout.Point("player"), (target - origin).Angle(), cue.Index,
-                    cue.Index == cue.Hits - 1, cue.Echoes ?? SoundWaveEcho.MaxNotes);
-                hit.FitTarget(_layout.Size(cue.Target));
-                break;
-            case OscillationWaveVfx wave:
-                wave.ConfigureTargets(start, _layout.EnemyTargets, cue.Charge, OscillationWaveVfx.FrontTravelSeconds);
-                break;
-            case OscillationHitVfx hit:
-                hit.ConfigureHit(target, start, _layout.Size(cue.Target), cue.Echoes ?? 1);
-                break;
-            case TouchKeyShadowlessCastVfx cast:
-                cast.ConfigureCast(start, target, cue.Charge);
-                break;
-            case TouchKeyShadowlessHitVfx hit:
-                hit.ConfigureStage(1, angle);
-                hit.FitTarget(_layout.Size(cue.Target));
-                break;
-            case TouchKeyShadowlessEchoVfx echo:
-                echo.ConfigureStage(start - target + TouchKeyShadowlessEchoVfx.CasterAnchorLift);
-                break;
-            case PerformBodyVfx body:
-                body.ConfigureBody(target, _layout.Size(cue.Target));
                 break;
             case IPerformSlotVfx slot:
                 slot.ConfigureSlot(new(160, 50), effect.Transform);

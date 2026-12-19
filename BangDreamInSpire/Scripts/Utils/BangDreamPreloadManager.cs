@@ -1,4 +1,4 @@
-using BangDreamInSpire.Scripts.Extensions;
+﻿using BangDreamInSpire.Scripts.Extensions;
 using BangDreamInSpire.Scripts.Interfaces.CharacterAugment;
 using Godot;
 using MegaCrit.Sts2.Core.Assets;
@@ -51,13 +51,6 @@ public static class BangDreamPreloadManager
         "res://BangDreamInSpire/shaders/color_overlay.gdshader",
         "res://BangDreamInSpire/scenes/merchant/extra_card_merchant_inventory.tscn",
         // 战斗资源随房间预载，避免首次使用时在主线程同步加载。
-        "res://BangDreamInSpire/scenes/vfx/oscillation_wave_vfx.tscn",
-        "res://BangDreamInSpire/scenes/vfx/oscillation_hit_vfx.tscn",
-        "res://BangDreamInSpire/scenes/vfx/surge_wave_vfx.tscn",
-        "res://BangDreamInSpire/scenes/vfx/surge_hit_vfx.tscn",
-        "res://BangDreamInSpire/scenes/vfx/touch_key_shadowless_cast_vfx.tscn",
-        "res://BangDreamInSpire/scenes/vfx/touch_key_shadowless_hit_vfx.tscn",
-        "res://BangDreamInSpire/scenes/vfx/touch_key_shadowless_echo_vfx.tscn",
         "res://BangDreamInSpire/images/sceneui/music_reward.png",
         // 破绽常驻贴图随战斗预载，避免首次破绽时在主线程同步加载。
         "res://BangDreamInSpire/images/vfx/weakness_break/weakness_break_cracks.png",
@@ -66,7 +59,6 @@ public static class BangDreamPreloadManager
         // 冻结与分组激活贴图随 run 预载。
         "res://BangDreamInSpire/images/vfx/flying_music_note/glow_soft.png",
         "res://BangDreamInSpire/images/vfx/whiteRing.png",
-        "res://BangDreamInSpire/images/vfx/star_322.png",
         "res://BangDreamInSpire/images/vfx/star_270_1.png"
     ];
 

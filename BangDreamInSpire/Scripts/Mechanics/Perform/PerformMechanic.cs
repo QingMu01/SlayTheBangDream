@@ -1,4 +1,4 @@
-using BangDreamInSpire.Scripts.Extensions;
+﻿using BangDreamInSpire.Scripts.Extensions;
 using BangDreamInSpire.Scripts.Interfaces.CharacterAugment;
 using BangDreamInSpire.Scripts.Utils;
 using BangDreamInSpire.Scripts.Utils.Infos;
@@ -48,7 +48,6 @@ public sealed class PerformMechanic : IBangDreamMechanic
         BangDreamConst.SymbolCard = context.RegisterCardTag("Symbol");
 
         PerformTargetTypes.EnsureRegistered();
-        PerformSlotVfxRegistry.RegisterBuiltIns();
 
         BangDreamConst.PerformPile = context.CardPiles.RegisterOwned("Perform", new ModCardPileSpec
         {

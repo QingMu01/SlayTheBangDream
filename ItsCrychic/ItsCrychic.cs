@@ -1,8 +1,9 @@
-using System.Reflection;
+﻿using System.Reflection;
 using BangDreamInSpire.Scripts.Enums;
 using BangDreamInSpire.Scripts.Extensions;
 using BangDreamInSpire.Scripts.Interfaces.Mechanics;
 using BangDreamInSpire.Scripts.Utils;
+using BangDreamInSpire.Scripts.Utils.Infos;
 using ItsCrychic.Scripts.Character;
 using ItsCrychic.Scripts.Nodes.VFX;
 using ItsCrychic.Scripts.Relics.Sakiko;
@@ -71,6 +72,21 @@ public static class ItsCrychic
             "res://BangDreamInSpire/images/sceneui/xz-energy_lingered_small.png");
         BangDreamPreloadManager.AddCustomCombatAsset("sakiko_lingered_energy_large",
             "res://BangDreamInSpire/images/sceneui/xz-energy_lingered.png");
+
+        // 祥子三套攻击特效的场景由内容模组预载，核心不引用具体角色资源。
+        foreach (var (key, path) in new[]
+                 {
+                     ("sakiko_oscillation_wave", "res://ItsCrychic/scenes/vfx/oscillation_wave_vfx.tscn"),
+                     ("sakiko_oscillation_hit", "res://ItsCrychic/scenes/vfx/oscillation_hit_vfx.tscn"),
+                     ("sakiko_surge_wave", "res://ItsCrychic/scenes/vfx/surge_wave_vfx.tscn"),
+                     ("sakiko_surge_hit", "res://ItsCrychic/scenes/vfx/surge_hit_vfx.tscn"),
+                     ("sakiko_touch_cast", "res://ItsCrychic/scenes/vfx/touch_key_shadowless_cast_vfx.tscn"),
+                     ("sakiko_touch_hit", "res://ItsCrychic/scenes/vfx/touch_key_shadowless_hit_vfx.tscn"),
+                     ("sakiko_touch_echo", "res://ItsCrychic/scenes/vfx/touch_key_shadowless_echo_vfx.tscn")
+                 })
+        {
+            BangDreamPreloadManager.AddCustomCombatAsset(key, path);
+        }
         BangDreamPreloadManager.AddCustomCommonAsset("sakiko_night",
             "res://ItsCrychic/images/sceneui/sakiko_night.png");
 
@@ -78,6 +94,25 @@ public static class ItsCrychic
         BangDreamInSpire.Scripts.Nodes.MainMenu.MainMenuEnvironmentCharacter.ConfigureEnvironmentTextures(
             "res://ItsCrychic/images/sceneui/sakiko_day.png",
             "res://ItsCrychic/images/sceneui/sakiko_night.png");
+
+        // 五张元素音乐牌的印框与身印由内容模组登记；核心只保留键解析与播放契约。
+        var symbolVfx = new[]
+        {
+            (PerformSlotVfxKeys.SymbolFire, "fire"),
+            (PerformSlotVfxKeys.SymbolWind, "wind"),
+            (PerformSlotVfxKeys.SymbolWater, "water"),
+            (PerformSlotVfxKeys.SymbolEarth, "earth"),
+            (PerformSlotVfxKeys.SymbolStars, "stars")
+        };
+        foreach (var (key, element) in symbolVfx)
+        {
+            PerformSlotVfxRegistry.Register(key,
+                $"res://ItsCrychic/scenes/vfx/perform_seal_{element}_vfx.tscn");
+            PerformBodyVfxRegistry.Register(key,
+                $"res://ItsCrychic/scenes/vfx/perform_body_{element}_vfx.tscn");
+        }
+        BangDreamPreloadManager.AddCustomCombatAsset("crychic_star_322",
+            "res://ItsCrychic/images/vfx/star_322.png");
 
         // 演奏区冻结与分组激活由内容模组实现，核心仅提供数据与注册入口。
         PerformAreaVisuals.RegisterFreezeVisual(static () => new MutsumiPlaylistFreezeVfx

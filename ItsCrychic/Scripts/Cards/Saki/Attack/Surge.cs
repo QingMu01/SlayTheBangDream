@@ -1,5 +1,5 @@
-using BangDreamInSpire.Scripts.Extensions;
-using BangDreamInSpire.Scripts.Nodes.VFX;
+﻿using BangDreamInSpire.Scripts.Extensions;
+using ItsCrychic.Scripts.Nodes.VFX;
 using BangDreamInSpire.Scripts.Utils;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;

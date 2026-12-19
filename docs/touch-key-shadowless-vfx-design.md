@@ -220,8 +220,8 @@
 
 ## 13. 实现落地与偏差（交接用）
 
-实现位置：核心工程 `BangDreamInSpire/Scripts/Nodes/VFX/TouchKeyShadowless{Cast,Hit,Echo}Vfx.cs` 与
-`BangDreamInSpire/scenes/vfx/touch_key_shadowless_*_vfx.tscn`；卡牌侧只引用核心 VFX 类型。
+实现位置：内容工程 `ItsCrychic/Scripts/Nodes/VFX/TouchKeyShadowless{Cast,Hit,Echo}Vfx.cs` 与
+`ItsCrychic/ItsCrychic/scenes/vfx/touch_key_shadowless_*_vfx.tscn`；资源路径使用 `res://ItsCrychic/...`。
 
 | 设计稿 | 落地 | 原因 |
 |---|---|---|

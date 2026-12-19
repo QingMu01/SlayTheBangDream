@@ -1,7 +1,6 @@
-using BangDreamInSpire.Scripts.Extensions;
+﻿using BangDreamInSpire.Scripts.Extensions;
 using BangDreamInSpire.Scripts.Interfaces.CharacterAugment;
 using BangDreamInSpire.Scripts.Mechanics;
-using BangDreamInSpire.Scripts.Nodes.VFX;
 using Godot;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Helpers;
@@ -23,8 +22,6 @@ public sealed class PerformAreaMechanic : IBangDreamMechanic
 
     public void RegisterContent(BangDreamMechanicContext context)
     {
-        // 只加身印的预载；演奏区节点由 SubmitCombatState 按需创建。
-        PerformBodyVfx.RegisterPreloads();
     }
 
     public void RegisterPatches(ModPatcher patcher)

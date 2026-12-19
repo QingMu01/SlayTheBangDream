@@ -1,8 +1,8 @@
-using Godot;
+﻿using Godot;
 
 namespace BangDreamInSpire.Scripts.Interfaces.Mechanics;
 
-/// <summary>演奏反馈特效的最小契约；继承 <c>PerformSealVfx</c> 可复用统一时间线。</summary>
+/// <summary>演奏反馈特效的最小契约；场景根实现它即可接入槽位反馈。</summary>
 public interface IPerformSlotVfx
 {
     /// <summary>注入槽位的未缩放尺寸与相对变换。</summary>

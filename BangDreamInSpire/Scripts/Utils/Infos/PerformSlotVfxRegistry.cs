@@ -1,9 +1,9 @@
-using BangDreamInSpire.Scripts.Utils;
+﻿using BangDreamInSpire.Scripts.Utils;
 
 namespace BangDreamInSpire.Scripts.Utils.Infos;
 
 /// <summary>
-/// 演奏槽位反馈的登记表：键 → 场景路径。内容模组可登记自己的场景，不必改核心演奏流程。
+/// 演奏槽位反馈的登记表：键 → 场景路径。卡牌只声明登记键，具体场景由内容模组登记。
 /// 接入示例见 docs/mechanic-authoring.md 12.1。
 /// </summary>
 public static class PerformSlotVfxRegistry
@@ -11,18 +11,6 @@ public static class PerformSlotVfxRegistry
     private static readonly Lock Gate = new();
     private static readonly Dictionary<string, string> ScenePaths = new(StringComparer.Ordinal);
     private static readonly HashSet<string> PreloadRegistered = new(StringComparer.Ordinal);
-    private static bool _builtInsRegistered;
-
-    /// <summary>内置元素之印的场景表。</summary>
-    private static readonly (string Key, string ScenePath)[] BuiltIns =
-    [
-        (PerformSlotVfxKeys.SymbolFire, "res://BangDreamInSpire/scenes/vfx/perform_seal_fire_vfx.tscn"),
-        (PerformSlotVfxKeys.SymbolWind, "res://BangDreamInSpire/scenes/vfx/perform_seal_wind_vfx.tscn"),
-        (PerformSlotVfxKeys.SymbolWater, "res://BangDreamInSpire/scenes/vfx/perform_seal_water_vfx.tscn"),
-        (PerformSlotVfxKeys.SymbolEarth, "res://BangDreamInSpire/scenes/vfx/perform_seal_earth_vfx.tscn"),
-        (PerformSlotVfxKeys.SymbolStars, "res://BangDreamInSpire/scenes/vfx/perform_seal_stars_vfx.tscn")
-    ];
-
     /// <summary>已登记的键（只读快照，供诊断与自检）。</summary>
     public static IReadOnlyDictionary<string, string> Entries
     {
@@ -55,21 +43,6 @@ public static class PerformSlotVfxRegistry
 
             if (preload)
             {
-                RequestPreload(key, scenePath);
-            }
-        }
-    }
-
-    /// <summary>登记核心内置的五个元素之印；重复调用安全。</summary>
-    public static void RegisterBuiltIns()
-    {
-        lock (Gate)
-        {
-            if (_builtInsRegistered) return;
-            _builtInsRegistered = true;
-            foreach (var (key, scenePath) in BuiltIns)
-            {
-                if (!ScenePaths.TryAdd(key, scenePath)) continue;
                 RequestPreload(key, scenePath);
             }
         }

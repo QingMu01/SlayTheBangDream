@@ -350,12 +350,12 @@ public sealed class MyMechanic : IBangDreamMechanic
 
 | 项 | 事实 | 出处 |
 |---|---|---|
-| 声明 | 卡牌实现 `IPerformSlotVfxCard.PerformSlotVfxKey`，只返回一个**登记键**（内置元素见 `PerformSlotVfxKeys`） | `Scripts/Interfaces/CardAugment/IPerformSlotVfxCard.cs` |
-| 键→场景 | `PerformSlotVfxRegistry`：`Register(key, scenePath, preload)` 登记、`TryResolve` 解析；内置五元素由 `RegisterBuiltIns()` 在演奏机制注册时自动登记 | `Scripts/Utils/Infos/PerformSlotVfxRegistry.cs` |
-| 场景契约 | 场景根节点实现 `IPerformSlotVfx.ConfigureSlot(size, transform)`；继承 `PerformSealVfx` 即自动满足 | `Scripts/Interfaces/Mechanics/IPerformSlotVfx.cs` |
+| 声明 | 卡牌实现 `IPerformSlotVfxCard.PerformSlotVfxKey`，只返回一个**登记键**（五元素键见内容包 `PerformSlotVfxKeys`） | `Scripts/Interfaces/CardAugment/IPerformSlotVfxCard.cs` |
+| 键→场景 | `PerformSlotVfxRegistry`：`Register(key, scenePath, preload)` 登记、`TryResolve` 解析；五元素等具体场景由内容模组 `Initialize()` 登记 | `Scripts/Utils/Infos/PerformSlotVfxRegistry.cs` |
+| 场景契约 | 场景根节点实现 `IPerformSlotVfx.ConfigureSlot(size, transform)`；继承内容包 `PerformSealVfx` 即自动满足 | `Scripts/Interfaces/Mechanics/IPerformSlotVfx.cs` |
 | 回落 | 键为空/未登记、场景缺失、或根节点不实现契约 → 通用 `perform_flash_vfx.tscn`（后两种情况打 Warn，不静默） | `NPerformArea.TryPlaySlotVfx` |
-| 预载 | 默认 `preload: true` 随战斗预载；内置五套由核心自动加进预载集 | 同 registry |
-| 布局 | `PerformSealVfx.ConfigureSlot(slotSize, slotRelativeTransform)`；横向按 `slotSize / 160` 铺开，笔粗细不缩放；**注入的变换必须带槽位自身位移**，否则会被重置到容器原点 | `Scripts/Nodes/VFX/PerformSealVfx.cs` |
+| 预载 | 默认 `preload: true` 随战斗预载；五套印框由内容模组登记时自动加进预载集 | 同 registry |
+| 布局 | `PerformSealVfx.ConfigureSlot(slotSize, slotRelativeTransform)`；横向按 `slotSize / 160` 铺开，笔粗细不缩放；**注入的变换必须带槽位自身位移**，否则会被重置到容器原点 | `ItsCrychic/Scripts/Nodes/VFX/PerformSealVfx.cs` |
 | 时长 | `LifeTime = 0.56s`（要求 ≤ 0.6s）：0.42s 各层归零，0.50s 印框收完，录帧核对 0.56s 后无残留 | 同左 |
 
 **五张共用一条时间线**（改 `PerformSealVfx` 的常量等于改整套设计语言）：墨带扫过 → 印框边缘吃光 →
@@ -381,7 +381,7 @@ public sealed class MyMechanic : IBangDreamMechanic
    （`Register` 默认把它加进战斗预载集，避免首次演奏时在主线程同步加载。）
 3. 卡牌实现 `IPerformSlotVfxCard`：`public string? PerformSlotVfxKey => "crychic.freeze";`
 4. 键**全局唯一**（重复登记直接抛错，错误信息带出已占用的路径），建议用 `模组.用途` 形式；
-   内置元素之印的五个键（`symbol.fire` / `wind` / `water` / `earth` / `stars`）任何角色的牌都能直接复用。
+   五元素键常量在内容包 `ItsCrychic/Scripts/Utils/PerformSlotVfxKeys.cs`；其他角色复用时由各自内容包登记对应场景。
 
 **层级**（场景节点名即契约）：`Flow`（MIX 墨带，`perform_seal_ink.gdshader`）／`Rim`（ADD 边缘吃光，
 `perform_seal_rim.gdshader`）／`Wash`（ADD 柔光）／`Core`（ADD 白热点）／`Streaks/*`
@@ -393,7 +393,7 @@ public sealed class MyMechanic : IBangDreamMechanic
 **素材来源**：不新增 PNG。加法高光全部引用本体贴图（`res://images/vfx/dot.png`、`light.png`、
 `globby_spark.png`、`fire/flame_paricle_tex.png`、`fire/cinder_particle.png`、`fire/fire_base_pointy.png`、
 `shared_use/blur_diamond_vfx.png`、`packed/vfx/generic/sparkle_2.png` → BODY），四芒星主星用工程既有
-`res://BangDreamInSpire/images/vfx/star_322.png`（LOCAL）；两个 shader 为新绘、随仓库入库。
+`res://ItsCrychic/images/vfx/star_322.png`（LOCAL）；两个 shader 为新绘、随仓库入库。
 
 ### 12.2 演奏身印（落在演奏者身上的同一枚印）
 
@@ -401,12 +401,12 @@ public sealed class MyMechanic : IBangDreamMechanic
 
 | 项 | 事实 | 出处 |
 |---|---|---|
-| 触发 | 与槽位印框同一触发点——`NPerformArea.PlayFlashVfx` 在解算槽位几何**之前**调用 `PerformBodyVfx.TryPlay(card)`（身印不依赖槽位布局）。`PerformManager` 不直接引用 Nodes 层，避免撞架构规则 H3 | `Scripts/Nodes/NPerformArea.cs`、`PerformBodyVfx.TryPlay` |
-| 元素键 | 复用卡牌已声明的 `IPerformSlotVfxCard.PerformSlotVfxKey`：一个元素键同时驱动两处反馈，牌上不必再声明一次 | `PerformBodyVfx.ResolveScenePath` |
-| 锚点/定尺 | `NCreature.Hitbox` 的世界矩形（各角色 `%Bounds` 换算）：中心作节点 `GlobalPosition`，尺寸作设计基准 **320×300** 的缩放比例；节点挂 `NCombatRoom.CombatVfxContainer`（`ZIndex = -9`，在角色之上），与本体 `NPowerAppliedBuffVfx` 同一套定位方式 | `PerformBodyVfx.ConfigureBody` |
+| 触发 | 与槽位印框同一触发点——`NPerformArea.PlayFlashVfx` 在解算槽位几何**之前**调用 `PerformBodyVfxRegistry.TryPlay(card)`（身印不依赖槽位布局）。`PerformManager` 不直接引用 Nodes 层，避免撞架构规则 H3 | `Scripts/Nodes/NPerformArea.cs`、`Scripts/Utils/Infos/PerformBodyVfxRegistry.cs` |
+| 元素键 | 复用卡牌已声明的 `IPerformSlotVfxCard.PerformSlotVfxKey`：一个元素键同时驱动两处反馈，牌上不必再声明一次 | `PerformBodyVfxRegistry.TryResolve` |
+| 锚点/定尺 | `NCreature.Hitbox` 的世界矩形（各角色 `%Bounds` 换算）：中心作节点 `GlobalPosition`，尺寸作设计基准 **320×300** 的缩放比例；节点挂 `NCombatRoom.CombatVfxContainer`（`ZIndex = -9`，在角色之上），与本体 `NPowerAppliedBuffVfx` 同一套定位方式 | `ItsCrychic/Scripts/Nodes/VFX/PerformBodyVfx.cs` 的 `ConfigureBody` |
 | 时长 | `LifeTime = 0.56s`；五套场景录帧核对 0.567s 与 t=0 逐像素相同（无残留） | 五套 `perform_body_*_vfx.tscn` |
 | 缺失 | 未登记元素、战斗房间/角色节点不可用、hitbox 尺寸为 0、场景缺失 → **静默跳过**：身印是加成表现，绝不能影响演奏结算 | 同左 |
-| 预载 | `PerformBodyVfx.RegisterPreloads()` 由 `PerformAreaMechanic.RegisterContent` 调用（Nodes 层），把五套加入战斗预载集 | `Scripts/Nodes/PerformAreaMechanic.cs` |
+| 预载 | `PerformBodyVfxRegistry.Register(key, scenePath)` 由内容模组 `Initialize()` 登记，默认把五套加入战斗预载集 | `ItsCrychic/ItsCrychic.cs`、`Scripts/Utils/Infos/PerformBodyVfxRegistry.cs` |
 
 **层与时间线**：`Flow`（MIX 墨带，纵向档：自脚底升过身体、在头顶之上淡出，0.02–0.40s）／`Stamp`（ADD，
 **与槽位印框同一只 `perform_seal_rim.gdshader` 的横向档**，108×48 落在胸口，0.10–0.38s——「同一枚印按在奏者身上」）／
@@ -439,7 +439,7 @@ public sealed class MyMechanic : IBangDreamMechanic
   `WithWaitBeforeHit` 共用 `FrontTravelSeconds`。普通模式为 0.15 + 0.15 秒，快速模式为 0.075 + 0.1275 秒，
   瞬时模式两段均为 0 秒。
 - `WithHitVfxNode` 为每个受击目标创建 `OscillationHitVfx`。各目标同拍命中，火花的角度、大小和消散速度由来波方向、
-  与演奏者的距离及命中框尺寸决定。两幕均继承 `Node2D`，由 `BangDreamPreloadManager.CombatAssets` 预载。
+  与演奏者的距离及命中框尺寸决定。两幕均继承 `Node2D`，由内容模组 `ItsCrychic.cs` 注册进战斗预载集。
 - 每个目标显示 1 颗余音球，升级后显示 2 颗。实际获得的余音由 `SecondaryResourceCmd.Gain` 按攻击结算后的
   `HittableEnemies.Count × gainPerEnemy` 计算。击杀会使入账数量与画面中的球数不同。
 
@@ -462,7 +462,7 @@ public sealed class MyMechanic : IBangDreamMechanic
 
 `SoundWaveEcho` 驱动回程，`oscillation_echo_orb` 和 `oscillation_echo_trail` 绘制球壳、高光和锥形尾迹。
 震荡前两颗球的画布边长为 78、69 px，第二颗沿浅弧返回。收束环贴图的来源见 §12.4。
-在 Studio 运行 `python3 tools/vfx/studio.py preview oscillation` 复放[三目标预设](../BangDreamInSpire/Studio/oscillation.json)。
+三目标预设保存在 [ItsCrychic/Studio/oscillation.json](../ItsCrychic/Studio/oscillation.json)（核心 VFX Studio 只加载核心工程场景，内容包场景不走该入口）。
 预设在 0.20 秒起手，0.50 秒同时命中。将各命中事件的 `echoes` 设为 2 可查看升级效果。
 
 ### 12.4 卡牌专属特效：激荡（震荡的先古升格）
@@ -505,15 +505,15 @@ public sealed class MyMechanic : IBangDreamMechanic
 **素材与复放**
 
 `surge_pressure_wave` 绘制两张牌的琴弦和激荡的压缩波前，`surge_impact_front` 绘制激荡的命中短闪。
-声波、火花和余音球共用 §12.3 的 shader。两幕由 `BangDreamPreloadManager.CombatAssets` 预载。
+声波、火花和余音球共用 §12.3 的 shader。两幕由内容模组 `ItsCrychic.cs` 注册进战斗预载集。
 
 | 用途 | 资源与来源 | SHA-256 |
 |---|---|---|
-| 激荡碎晶 | 工程 LOCAL，`images/vfx/oscillation/oscillation_shard.png`，`uid://2412o0k2j8wd`，Polaris `fx_301403_tex_002`，`9d0b74d2-b8d6-4580-a163-79ee596bd38e`，2×2 图集 | `cb03ad66b156a2f668137311529dc9fcc6ac782d1044dc2082a5d16bd72e9143` |
+| 激荡碎晶 | 内容包 LOCAL，`ItsCrychic/ItsCrychic/images/vfx/oscillation/oscillation_shard.png`，`uid://2412o0k2j8wd`，Polaris `fx_301403_tex_002`，`9d0b74d2-b8d6-4580-a163-79ee596bd38e`，2×2 图集 | `cb03ad66b156a2f668137311529dc9fcc6ac782d1044dc2082a5d16bd72e9143` |
 | 两张牌的收束环 | 工程 LOCAL，`images/vfx/whiteRing.png`，`uid://cuaw8f1xw0rsa`，更早来源未记录 | `e1238122d25922a550cbb9a4360e5f09b0f516355eb582fa9e804a9e020fd0ab` |
 | 激荡碎晶和收束环的加色材质 | 本体 BODY，`res://themes/canvas_item_material_additive_shared.tres` | 按本体 `uid://c4ycqv0gdxvmr` 引用 |
 
-运行 `python3 tools/vfx/studio.py preview surge` 复放[三目标预设](../BangDreamInSpire/Studio/surge.json)。
+三目标预设保存在 [ItsCrychic/Studio/surge.json](../ItsCrychic/Studio/surge.json)（核心 VFX Studio 只加载核心工程场景，内容包场景不走该入口）。
 预设在 0.20、0.65、1.10 秒起手，在 0.47、0.92、1.37 秒触发命中。舞台和实战共用 `RelayOrigin`、`FitTarget` 与起手偏移。
 模拟击杀后的重新击发时，传播和命中两幕的 `from` 都填 `player`，保留相应的 `index`。
 
@@ -531,7 +531,7 @@ public sealed class MyMechanic : IBangDreamMechanic
 | 零收益 | 余音收益为 0（完全格挡 / 无效命中）时不生成 C；B 仍播低强度压键反馈 | 同上 |
 | 基类 | 三幕都是 `Node2D`，不参与结算；C 挂 `NCombatRoom.CombatVfxContainer`，与目标存活解耦 | 按 §2 判定 |
 | 时长 | A 0.29s（命中在 0.15s）、B 0.30s、C 0.38s（飞行 0.26s） | 场景脚本常量 |
-| 预载 | 三张场景加入 `BangDreamPreloadManager.CombatAssets` | `Scripts/Utils/BangDreamPreloadManager.cs` |
+| 预载 | 三张场景由内容模组 `ItsCrychic.cs` 注册进战斗预载集 | `ItsCrychic/ItsCrychic.cs` |
 
 **形状语法：三长两短的五枚相邻切片**（不是压在图上的完整键盘）
 
@@ -556,8 +556,8 @@ public sealed class MyMechanic : IBangDreamMechanic
 命中框窄于 140px 时省掉两枚短键，只留三枚长键。亮芯与抹键线按世界尺寸重算，避免小体型把亮芯缩成一条缝。
 
 **素材来源**：三支新 shader 随仓库入库——`touch_key_slice`（MIX 底形/键面 + 抹除）、`touch_key_core`（ADD 窄亮芯 /
-短亮边 / 抹键线，同一支靠旋转改朝向）、`touch_key_echo_sliver`（MIX 声纹）。C 直接复用核心既有的回波球与拖尾 shader，
-收束环复用工程 `res://BangDreamInSpire/images/vfx/whiteRing.png`（LOCAL），施法幕触点的柔光引用本体
+短亮边 / 抹键线，同一支靠旋转改朝向）、`touch_key_echo_sliver`（MIX 声纹）。C 复用本包的 `oscillation_echo_orb` / `oscillation_echo_trail` shader，
+收束环复用核心共享 `res://BangDreamInSpire/images/vfx/whiteRing.png`（LOCAL），施法幕触点的柔光引用本体
 `res://images/vfx/dot.png`（BODY）。不新增 PNG、无 Polaris 导出。
 
 **已知限制**：

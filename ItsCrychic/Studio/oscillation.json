@@ -1,0 +1,14 @@
+{
+  "duration": 1.5,
+  "enemies": [
+    {"position": [1060, 700]},
+    {"position": [1350, 615]},
+    {"position": [1630, 710]}
+  ],
+  "timeline": [
+    {"at": 0.20, "effect": "res://ItsCrychic/scenes/vfx/oscillation_wave_vfx.tscn"},
+    {"at": 0.50, "effect": "res://ItsCrychic/scenes/vfx/oscillation_hit_vfx.tscn", "target": "enemy0", "echoes": 1},
+    {"at": 0.50, "effect": "res://ItsCrychic/scenes/vfx/oscillation_hit_vfx.tscn", "target": "enemy1", "echoes": 1},
+    {"at": 0.50, "effect": "res://ItsCrychic/scenes/vfx/oscillation_hit_vfx.tscn", "target": "enemy2", "echoes": 1}
+  ]
+}

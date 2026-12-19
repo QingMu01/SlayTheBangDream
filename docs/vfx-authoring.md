@@ -99,7 +99,7 @@ tween.TweenMethod(Callable.From<float>(ApplyState), 0f, 1f, LifeTime);
 | 真实战斗 | 在对应玩法中确认触发、目标、结算、实际镜头与 UI，按原速核对主体、峰值和收尾 |
 
 ```bash
-python3 tools/vfx/studio.py record standard surge
+python3 tools/vfx/studio.py record standard
 bash .agents/skills/vfx-authoring/scripts/record.sh -s res://BangDreamInSpire/scenes/vfx/music_crystal_hit_vfx.tscn -n 45
 ```
 
@@ -136,7 +136,7 @@ python3 .agents/skills/vfx-authoring/scripts/check_asset_origin.py .scratch/vfx/
 ## 5. 验证与常见坑
 
 ```bash
-python3 tools/vfx/studio.py check standard surge
+python3 tools/vfx/studio.py check standard
 python3 tools/check-resource-uids.py
 ```
 

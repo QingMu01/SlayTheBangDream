@@ -4,11 +4,11 @@
 
 ```bash
 python3 tools/vfx/studio.py preview
-python3 tools/vfx/studio.py check surge --hide player,enemies,ui --guides --no-build
-python3 tools/vfx/studio.py record oscillation surge --no-build
+python3 tools/vfx/studio.py check standard --hide player,enemies,ui --guides --no-build
+python3 tools/vfx/studio.py record standard --no-build
 ```
 
-[standard](../BangDreamInSpire/Studio/standard.json) 展示玩家余音、飞行音符、信号触发的命中和演奏槽印。同一组三敌布局可对照[震荡的同拍群攻](../BangDreamInSpire/Studio/oscillation.json)与[激荡的逐击接力](../BangDreamInSpire/Studio/surge.json)。也可以在 Godot 中打开 `res://Studio/vfx_studio.tscn` 按 F6 运行标准预设。
+[standard](../BangDreamInSpire/Studio/standard.json) 展示玩家余音、飞行音符、信号触发的命中和通用槽位扫光。核心 Studio 工程只加载核心工程自己的场景；内容包专属特效（震荡、激荡、触键无影、元素印框/身印等）在内容包里，预设保存在 [ItsCrychic/Studio](../ItsCrychic/Studio/)，不走这个入口。也可以在 Godot 中打开 `res://Studio/vfx_studio.tscn` 按 F6 运行标准预设。
 
 ## 1. 环境与输出
 
@@ -34,7 +34,7 @@ python3 tools/vfx/studio.py record oscillation surge --no-build
 
 ```bash
 python3 tools/vfx/studio.py preview --effect flying_music_note_default --from player --target enemy0 --set Speed=1140 --set TrajectoryVariation=0
-python3 tools/vfx/studio.py preview --effect perform_seal_fire_vfx --target slot1 --layer overlay
+python3 tools/vfx/studio.py preview --effect perform_flash_vfx --target slot1 --layer overlay
 python3 tools/vfx/studio.py record --effect music_crystal_hit_vfx --hide-node Glow --hide-node Sparks --duration 1
 python3 tools/vfx/studio.py check --effect music_equalizer_vfx --set Lifetime=1.4 --hide hand,intents
 ```
@@ -69,9 +69,7 @@ python3 tools/vfx/studio.py check --effect music_equalizer_vfx --set Lifetime=1.
 - `layer` 可选 `back`（世界中，角色后方）、`front`（默认，角色与 UI 之间）、`overlay`（UI 上方）。余音使用独立的前后显示层。辅助线在最上方。
 - `at` 为本轮秒数，范围从 0 到 `duration` 之前。默认起点 `player`、目标 `enemy0`。特效写核心工程 `scenes/vfx` 下的文件名主干或完整的 `res://…tscn` 路径。`scale` 为相对倍数。`set` 在入树前覆盖根脚本导出的数字、布尔和字符串参数，`Play` 与 `LoopPreview` 由各预览环境管理。`hide` 使用特效根下的相对节点路径。
 - `on_hit` 监听飞行类的 `HitTriggered`，继承起点、目标和图层。新增需要注入数据的场景时，在 [VfxStudio.Configure](../BangDreamInSpire/Scripts/Studio/VfxStudio.cs) 调用正式脚本已有的配置方法。
-- `oscillation` 和 `surge` 的施法幕用 `charge` 设置蓄势时间，默认 0.15 秒。命中幕用 `echoes` 设置余音球数，范围 0–3。调整蓄势后需同步调整命中事件的 `at`。
-- `oscillation` 的声波读取所有敌人的位置和命中框尺寸。每个目标在离弦后 0.15 秒各放一次命中事件，默认返回 1 颗余音球，升级版设为 2。
-- `surge` 每击的施法与命中事件共用 `from`、`target`、`index`（从 0 起）与 `hits`（总击数）。离弦后 0.12 秒命中，默认返回 3 颗余音球。接力时 `from` 填上一个敌人，重新击发时填 `player`。
+- 震荡与激荡的舞台预设已随内容包迁到 `ItsCrychic/Studio/`；核心 Studio 只加载核心工程 `res://BangDreamInSpire/scenes/vfx/` 下的场景，`charge` / `index` / `hits` / `echoes` 字段保留给未来的内容包舞台复用。
 - 检查与录制各运行一轮，录像帧数为 `ceil(duration * fps / speed)`。对照录像用 `speed: 1`。循环重建特效实例，随机粒子和角色待机动画可能跨轮变化。
 
 ## 4. 离线候选

@@ -1,4 +1,4 @@
-using BangDreamInSpire.Scripts.Enums;
+﻿using BangDreamInSpire.Scripts.Enums;
 using BangDreamInSpire.Scripts.Extensions;
 using BangDreamInSpire.Scripts.Interfaces.CardAugment;
 using BangDreamInSpire.Scripts.Interfaces.CharacterAugment;
@@ -649,7 +649,7 @@ public partial class NPerformArea : Control, IPerformArea
         if (!IsInsideTree()) return;
 
         // 身印与槽位几何无关，放在槽位布局判定之前。
-        PerformBodyVfx.TryPlay(card);
+        PerformBodyVfxRegistry.TryPlay(card);
 
         if (!TryGetCardSlotTransform(card, out var slotTransform, out var slotSize)) return;
 
