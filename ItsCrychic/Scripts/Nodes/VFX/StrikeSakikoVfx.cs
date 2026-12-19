@@ -1,4 +1,4 @@
-using BangDreamInSpire.Scripts.Utils;
+﻿using BangDreamInSpire.Scripts.Utils;
 using Godot;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Helpers;
@@ -106,6 +106,9 @@ public partial class StrikeSakikoVfx : Node2D
     }
 
     [Export] public bool LoopPreview { get; set; } = true;
+
+    /// <summary>舞台预览直接指定命中世界坐标，不经过战斗生物节点。</summary>
+    internal void ConfigureStage(Vector2 world) => _spawnWorld = world;
 
     public static StrikeSakikoVfx? Create(Creature target)
     {

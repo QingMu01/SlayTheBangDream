@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://l52ew6ta7aa1" path="res://Scripts/Nodes/VFX/OscillationHitVfx.cs" id="1_script"]
 [ext_resource type="Shader" uid="uid://b7j04c8wyssuq" path="res://ItsCrychic/shaders/oscillation_wavefront.gdshader" id="2_fringe"]
 [ext_resource type="Shader" uid="uid://bly1453ul86ba" path="res://ItsCrychic/shaders/oscillation_interference.gdshader" id="3_front"]
-[ext_resource type="Texture2D" uid="uid://cuaw8f1xw0rsa" path="res://BangDreamInSpire/images/vfx/whiteRing.png" id="6_ring"]
+[ext_resource type="Texture2D" uid="uid://cuaw8f1xw0rsa" path="res://ItsCrychic/images/vfx/whiteRing.png" id="6_ring"]
 [ext_resource type="Shader" uid="uid://dbhqufordt53h" path="res://ItsCrychic/shaders/oscillation_echo_orb.gdshader" id="8_orb"]
 [ext_resource type="Shader" uid="uid://cqqkmeo2y7fc2" path="res://ItsCrychic/shaders/oscillation_echo_trail.gdshader" id="9_trail"]
 

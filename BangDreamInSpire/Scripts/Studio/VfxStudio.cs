@@ -18,6 +18,12 @@ public partial class VfxStudio : Node2D
     private double _time;
     private bool _step;
 
+    /// <summary>短名称特效默认从哪个场景目录解析；内容模组 Studio 继承后改为自己的模组目录。</summary>
+    protected virtual string EffectSceneRoot => "res://BangDreamInSpire/scenes/vfx/";
+
+    /// <summary>未传预设路径时的默认预设；内容模组 Studio 继承后改为自己的 Studio 目录。</summary>
+    protected virtual string DefaultPresetPath => "res://Studio/standard.json";
+
     public override void _Ready()
     {
         try
@@ -27,7 +33,7 @@ public partial class VfxStudio : Node2D
             ProcessMode = ProcessModeEnum.Always;
             foreach (var child in GetChildren())
                 child.ProcessMode = ProcessModeEnum.Pausable;
-            _settings = StageSettings.Read();
+            _settings = StageSettings.Read(DefaultPresetPath);
             _layout = new StageLayout(this, _settings);
             foreach (var cue in _settings.Timeline.OrderBy(c => c.At))
             {
@@ -46,18 +52,24 @@ public partial class VfxStudio : Node2D
         }
     }
 
-    private static Func<CanvasItem> LoadFactory(string effect)
+    private Func<CanvasItem> LoadFactory(string effect)
     {
         var scene = LoadEffect(effect);
         return () => scene.Instantiate<CanvasItem>();
     }
 
-    private static PackedScene LoadEffect(string effect)
+    protected virtual PackedScene LoadEffect(string effect)
     {
         var path = effect.StartsWith("res://", StringComparison.Ordinal)
-            ? effect : $"res://BangDreamInSpire/scenes/vfx/{effect}.tscn";
+            ? effect : $"{EffectSceneRoot}{effect}.tscn";
         return GD.Load<PackedScene>(path) ?? throw new ArgumentException(path);
     }
+
+    protected Vector2 StagePoint(string name) => _layout.Point(name);
+
+    protected Vector2 StageSize(string name) => _layout.Size(name);
+
+    protected IEnumerable<(Vector2 Point, Vector2 Size)> StageEnemyTargets => _layout.EnemyTargets;
 
     public override void _Process(double delta)
     {
@@ -199,7 +211,7 @@ public partial class VfxStudio : Node2D
         GD.Print($"[studio] t={_time:F3} {cue.Effect ?? "clip"} {start} -> {target}");
     }
 
-    private void Configure(Node2D effect, Cue cue, Vector2 start, Vector2 target)
+    protected virtual void Configure(Node2D effect, Cue cue, Vector2 start, Vector2 target)
     {
         switch (effect)
         {

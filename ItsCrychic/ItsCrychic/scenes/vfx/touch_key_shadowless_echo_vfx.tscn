@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://Scripts/Nodes/VFX/TouchKeyShadowlessEchoVfx.cs" id="1_script"]
 [ext_resource type="Shader" uid="uid://dbhqufordt53h" path="res://ItsCrychic/shaders/oscillation_echo_orb.gdshader" id="2_orb"]
 [ext_resource type="Shader" uid="uid://cqqkmeo2y7fc2" path="res://ItsCrychic/shaders/oscillation_echo_trail.gdshader" id="3_trail"]
-[ext_resource type="Texture2D" uid="uid://cuaw8f1xw0rsa" path="res://BangDreamInSpire/images/vfx/whiteRing.png" id="4_ring"]
+[ext_resource type="Texture2D" uid="uid://cuaw8f1xw0rsa" path="res://ItsCrychic/images/vfx/whiteRing.png" id="4_ring"]
 [ext_resource type="Material" uid="uid://c4ycqv0gdxvmr" path="res://themes/canvas_item_material_additive_shared.tres" id="5_add"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_orb"]

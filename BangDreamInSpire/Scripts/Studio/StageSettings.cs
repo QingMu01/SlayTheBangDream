@@ -1,4 +1,4 @@
-#if TOOLS
+﻿#if TOOLS
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Godot;
@@ -22,7 +22,7 @@ internal sealed record Actor
     public Vector2 VisualOffset { get; init; } = new(-16, -17);
 }
 
-internal sealed record Cue
+public sealed record Cue
 {
     public double At { get; init; }
     public string? Effect { get; init; }
@@ -60,9 +60,10 @@ internal sealed record StageSettings
     public Actor[] Enemies { get; init; } = [new()];
     public Cue[] Timeline { get; init; } = [];
 
-    public static StageSettings Read()
+    public static StageSettings Read(string? defaultPath = null)
     {
-        var path = OS.GetCmdlineUserArgs().FirstOrDefault() ?? "res://Studio/standard.json";
+        var path = OS.GetCmdlineUserArgs().FirstOrDefault()
+                   ?? defaultPath ?? "res://Studio/standard.json";
         var json = File.ReadAllText(ProjectSettings.GlobalizePath(path));
         var options = new JsonSerializerOptions
         {

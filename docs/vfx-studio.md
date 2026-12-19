@@ -1,23 +1,25 @@
 # VFX Studio 操作手册
 
-在仓库根执行下面的命令。默认用核心工程的 Debug 构建，写入本仓库的 `bin/BuildDeploy`。交互预览、无头检查和录像加载同一份 [Godot 舞台](../BangDreamInSpire/Studio/vfx_studio.tscn)。
+在仓库根执行下面的命令。Studio 有两套 Godot 工程入口：`core` 对应 `BangDreamInSpire`，`content` 对应 `ItsCrychic`；两边共用同一套 Studio 逻辑和 `res://Studio/vfx_studio.tscn` 场景路径。默认用 `core`，预设名只在 `content` 里存在时会自动切到 `content`，也可以用 `--project` 显式指定。
 
 ```bash
 python3 tools/vfx/studio.py preview
 python3 tools/vfx/studio.py check standard --hide player,enemies,ui --guides --no-build
 python3 tools/vfx/studio.py record standard --no-build
+python3 tools/vfx/studio.py check --project content oscillation surge mutsumi oblivion_form --no-build
+python3 tools/vfx/studio.py preview --project content standard
 ```
 
-[standard](../BangDreamInSpire/Studio/standard.json) 展示玩家余音、飞行音符、信号触发的命中和通用槽位扫光。核心 Studio 工程只加载核心工程自己的场景；内容包专属特效（震荡、激荡、触键无影、元素印框/身印等）在内容包里，预设保存在 [ItsCrychic/Studio](../ItsCrychic/Studio/)，不走这个入口。也可以在 Godot 中打开 `res://Studio/vfx_studio.tscn` 按 F6 运行标准预设。
+核心 [standard](../BangDreamInSpire/Studio/standard.json) 展示玩家余音、飞行音符、信号触发的命中和通用槽位扫光；内容包 [standard](../ItsCrychic/Studio/standard.json) 展示震荡/激荡、祥子打击、触键无影、元素印框/身印、遗忘形态月轮与睦提线木偶，另有 [oscillation](../ItsCrychic/Studio/oscillation.json)、[surge](../ItsCrychic/Studio/surge.json)、[mutsumi](../ItsCrychic/Studio/mutsumi.json)、[oblivion_form](../ItsCrychic/Studio/oblivion_form.json) 独立预设。也可以在 Godot 中打开对应工程的 `res://Studio/vfx_studio.tscn` 按 F6 运行标准预设。
 
 ## 1. 环境与输出
 
 - 依赖本项目的 .NET、Godot Mono、游戏程序集和 Python 3.10+。命令从 MSBuild 读取 `GodotExe` 和 `Sts2DataDir`。切换版本时按 [项目说明](../AGENTS.md) 选择对应解包源。
-- 新工作区按 [资源配置](../README.md) 同步本体，恢复本机美术资产后运行 Godot 导入。Spine 模型需要编辑器可用的 Spine 扩展。缺少模型或扩展时，日志会标记占位角色。背景、HUD 贴图和特效自身资源仍需就绪。
+- 新工作区按 [资源配置](../README.md) 同步本体（默认同时同步两个工程；只补内容工程可运行 `bash tools/sync-sts2-assets.sh ItsCrychic`），恢复本机美术资产后分别对 `BangDreamInSpire` / `ItsCrychic` 运行 Godot 导入。内容工程首次同步后需要 `--import` 一次，本体资源与内容包贴图才会被 Godot 识别。Spine 模型需要编辑器可用的 Spine 扩展。缺少模型或扩展时，日志会标记占位角色。背景、HUD 贴图和特效自身资源仍需就绪。
 - `preview` 打开交互窗口。`check` 用固定帧率无头运行一轮，检查加载、参数、时间轴和引擎错误。`record` 需要图形环境和 FFmpeg，默认 60 fps，窗口保持可见，录完一轮自动合成 MP4。
 - `check` 与 `record` 可同时传多个预设，按输入顺序逐个运行。每批构建一次，命令行覆盖项应用到每份预设。发生错误时停止，已完成的输出保留。
 - 每个预设打印独立目录 `.scratch/vfx/studio/<预设>-<随机串>/`。其中 `preset.json` 是本次实际输入，录像为 `studio.mp4`。预览和检查日志在同目录，录制日志和 PNG 序列在命令打印的 `.scratch/vfx/rec/` 子目录。
-- 只改 JSON 或本地候选可加 `--no-build`。改 C# 后重新构建，换项目内图片后重新导入。舞台代码使用 `TOOLS` 条件编译，发布预设排除舞台目录。
+- 只改 JSON 或本地候选可加 `--no-build`。改 C# 后重新构建，换项目内图片后重新导入；`--project content` 构建 `ItsCrychic.csproj`，`record` 也按所选工程传给录制脚本。舞台代码使用 `TOOLS` 条件编译，发布预设排除舞台目录。
 
 ## 2. 调试
 

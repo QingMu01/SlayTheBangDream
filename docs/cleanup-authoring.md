@@ -17,7 +17,7 @@
 
 | 目录 / 类型 | 性质 | 能否按孤儿规则删 | 依据 |
 |---|---|---|---|
-| `BangDreamInSpire/{addons,animations,fonts,images,materials,models,scenes,shaders,themes,src}/**` | 本体同步（`tools/sync-sts2-assets.sh` 生成，gitignore） | **禁止**。要重建就整目录跑 sync 脚本 | `.gitignore`、`tools/sync-sts2-assets.sh`、`BangDreamInSpire/export_presets.cfg`、`AGENTS.md` 项目结构节 |
+| `BangDreamInSpire/{addons,animations,fonts,images,materials,models,scenes,shaders,themes,src}/**`、`ItsCrychic/{addons,animations,fonts,images,materials,models,scenes,shaders,themes,src}/**` | 本体同步（`tools/sync-sts2-assets.sh` 生成，gitignore；内容工程只服务编辑器与 Studio） | **禁止**。要重建就整目录跑 sync 脚本 | `.gitignore`、`tools/sync-sts2-assets.sh`、两个 `export_presets.cfg`、`AGENTS.md` 项目结构节 |
 | `BangDreamInSpire/.godot/**`、`ItsCrychic/.godot/**` | 引擎缓存（可再生） | 默认可删，**但其中有手写文件必须先迁出**（见 [keep-list](../.agents/skills/obsolete-file-cleanup/references/keep-list.md)） | `.gitignore` |
 | `bin/**` | 构建产物 | 可删，**但 `bin/spine-godot-extension-*` 是官方扩展，删了要重新下载** | `.gitignore`、`Directory.Build.targets` |
 | `.scratch/**` | agent 临时空间：录帧/导出/计划/审计快照（**随时可能被整体清理**） | 可删；扫描快照与签字用的 `decisions.tsv` 都是易失产物，**长期留档只认 `docs/cleanup-log.md`** | `.gitignore`、`AGENTS.md` 开发约定节 |

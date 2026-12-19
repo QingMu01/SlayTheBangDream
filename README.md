@@ -49,7 +49,8 @@ python3 tools/check-resource-uids.py   # 也可单独跑，只校验不打包
 三类资源目录的完整约定见 [`AGENTS.md`](AGENTS.md) 的「项目结构」，这里只列新克隆必须做的两件事：
 
 - **本体资源**（`BangDreamInSpire/{images,scenes,animations,fonts,materials,models,shaders,themes,addons/mega_text}`）
-  由 `tools/sync-sts2-assets.sh` 从解包源同步，**新克隆必须先跑**：
+  由 `tools/sync-sts2-assets.sh` 从解包源同步，**新克隆必须先跑**；默认同时同步到核心与内容工程
+  （内容工程的本体资源只服务编辑器与 VFX Studio，不进模组 pck）：
 
   ```bash
   tools/sync-sts2-assets.sh

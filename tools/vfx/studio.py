@@ -12,17 +12,27 @@ sys.dont_write_bytecode = True
 from studio_assets import load_clip
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT = ROOT / "BangDreamInSpire"
+PROJECTS = {
+    "core": ("BangDreamInSpire", "BangDreamInSpire.csproj"),
+    "content": ("ItsCrychic", "ItsCrychic.csproj"),
+}
 SCRATCH = ROOT / ".scratch/vfx/studio"
 SCENE = "res://Studio/vfx_studio.tscn"
-PRESETS = {path.stem: path for path in sorted((PROJECT / "Studio").glob("*.json"))}
 RECORDER = ROOT / ".agents/skills/vfx-authoring/scripts/record.sh"
+
+
+def project_presets(project_key):
+    project_dir = ROOT / PROJECTS[project_key][0]
+    return {path.stem: path for path in sorted((project_dir / "Studio").glob("*.json"))}
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["preview", "check", "record"])
-    parser.add_argument("presets", nargs="*", default=["standard"], help=f"{'、'.join(PRESETS)} 或 JSON 路径。检查与录制可指定多个")
+    parser.add_argument("presets", nargs="*", default=["standard"],
+                        help="工程 Studio/*.json 的预设名或 JSON 路径；检查与录制可指定多个")
+    parser.add_argument("--project", choices=sorted(PROJECTS),
+                        help="选择 Studio 工程：core（BangDreamInSpire）或 content（ItsCrychic）")
     parser.add_argument("--layout", type=Path, help="vfxtest capture 输出的布局 JSON")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--effect", help="用单个特效替换时间轴")
@@ -60,8 +70,8 @@ def read_layout(path):
     return json.loads(capture)
 
 
-def resolve_preset(preset, args, layout):
-    path = PRESETS.get(preset, Path(preset))
+def resolve_preset(preset, args, layout, presets):
+    path = presets.get(preset, Path(preset))
     config = json.loads(path.read_text())
     if layout is not None:
         for key in ("player", "enemies", "zoom", "offset"):
@@ -111,14 +121,14 @@ def resolve_preset(preset, args, layout):
     return resolved, frames
 
 
-def launch(args, godot, resolved, frames):
+def launch(args, godot, resolved, frames, project_dir):
     run = resolved.parent
-    print(f"[studio] {resolved}", flush=True)
+    print(f"[studio] {project_dir.name} {resolved}", flush=True)
     if args.mode == "record":
-        command = ["bash", RECORDER, "-s", SCENE, "--godot", godot, "-n", str(frames),
-                   "-f", str(args.fps), "-o", run / "studio.mp4", "--", resolved]
+        command = ["bash", RECORDER, "-s", SCENE, "--godot", godot, "-p", str(project_dir),
+                   "-n", str(frames), "-f", str(args.fps), "-o", run / "studio.mp4", "--", resolved]
     else:
-        command = [godot, "--path", PROJECT, "--log-file", run / "godot.log"]
+        command = [godot, "--path", str(project_dir), "--log-file", run / "godot.log"]
         if args.mode == "check":
             command.extend(["--headless", "--fixed-fps", str(args.fps), "--quit-after", str(frames + 2)])
         command.extend([SCENE, "--", resolved])
@@ -131,21 +141,38 @@ def launch(args, godot, resolved, frames):
             raise SystemExit(f"检查失败，请查看 {run / 'godot.log'}")
 
 
+def select_project(args):
+    if args.project:
+        return args.project
+    core = project_presets("core")
+    content = project_presets("content")
+    for preset in args.presets:
+        if not Path(preset).exists() and preset in content and preset not in core:
+            return "content"
+    return "core"
+
+
 def main():
     args = parse_args()
+    project_key = select_project(args)
+    project_dir = ROOT / PROJECTS[project_key][0]
+    csproj = project_dir / PROJECTS[project_key][1]
+    presets = project_presets(project_key)
     layout = read_layout(args.layout) if args.layout else None
-    runs = [resolve_preset(preset, args, layout) for preset in args.presets]
-    project = PROJECT / "BangDreamInSpire.csproj"
-    output = subprocess.check_output(["dotnet", "msbuild", project,
+    runs = [resolve_preset(preset, args, layout, presets) for preset in args.presets]
+    if project_key == "content" and not (project_dir / "images").is_dir():
+        raise SystemExit(
+            "[studio] 内容工程缺少本体资源，请先运行：bash tools/sync-sts2-assets.sh ItsCrychic")
+    output = subprocess.check_output(["dotnet", "msbuild", str(csproj),
                                       "-getProperty:GodotExe,Sts2DataDir"], text=True)
     props = json.loads(output)["Properties"]
     godot = props["GodotExe"]
     if not args.no_build:
-        subprocess.run(["dotnet", "build", project, "-c", "Debug", "-v:q",
+        subprocess.run(["dotnet", "build", str(csproj), "-c", "Debug", "-v:q",
                         f"-p:Sts2Dir={ROOT / 'bin/BuildDeploy'}",
                         f"-p:Sts2DataDir={props['Sts2DataDir']}"], check=True)
     for resolved, frames in runs:
-        launch(args, godot, resolved, frames)
+        launch(args, godot, resolved, frames, project_dir)
 
 
 if __name__ == "__main__":

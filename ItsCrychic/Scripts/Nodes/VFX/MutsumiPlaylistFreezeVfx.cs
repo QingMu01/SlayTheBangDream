@@ -1,4 +1,4 @@
-using BangDreamInSpire.Scripts.Enums;
+﻿using BangDreamInSpire.Scripts.Enums;
 using BangDreamInSpire.Scripts.Interfaces.Mechanics;
 using BangDreamInSpire.Scripts.Utils.Infos;
 using BangDreamInSpire.Scripts.Utils;
@@ -130,8 +130,8 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
 
     public override void _Ready()
     {
-        // 仅 F6 预览自播；游戏内等待真实布局，避免假布局闪帧。
-        if (VfxPreviewSupport.IsPreviewRun(this))
+        // 仅 F6 / 舞台预览自播；游戏内等待真实布局，避免假布局闪帧。
+        if (VfxPreviewSupport.IsPreviewRun(this) || VfxPreviewSupport.IsStudioPreview(this))
         {
             Replay();
         }

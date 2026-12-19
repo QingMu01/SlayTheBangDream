@@ -66,7 +66,7 @@ while (($#)); do
         *) PROJECTS+=("$1"); shift ;;
     esac
 done
-((${#PROJECTS[@]})) || PROJECTS=(BangDreamInSpire)
+((${#PROJECTS[@]})) || PROJECTS=(BangDreamInSpire ItsCrychic)
 
 # ---------- 解析源目录 ----------
 [[ -d "$SOURCE" ]] || die "解包源不存在：$SOURCE

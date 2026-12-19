@@ -113,6 +113,8 @@ public static class ItsCrychic
         }
         BangDreamPreloadManager.AddCustomCombatAsset("crychic_star_322",
             "res://ItsCrychic/images/vfx/star_322.png");
+        BangDreamPreloadManager.AddCustomCombatAsset("crychic_white_ring",
+            "res://ItsCrychic/images/vfx/whiteRing.png");
 
         // 演奏区冻结与分组激活由内容模组实现，核心仅提供数据与注册入口。
         PerformAreaVisuals.RegisterFreezeVisual(static () => new MutsumiPlaylistFreezeVfx

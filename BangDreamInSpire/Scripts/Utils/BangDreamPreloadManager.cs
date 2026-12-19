@@ -58,7 +58,6 @@ public static class BangDreamPreloadManager
         "res://images/vfx/common/common_outward_streaks.png",
         // 冻结与分组激活贴图随 run 预载。
         "res://BangDreamInSpire/images/vfx/flying_music_note/glow_soft.png",
-        "res://BangDreamInSpire/images/vfx/whiteRing.png",
         "res://BangDreamInSpire/images/vfx/star_270_1.png"
     ];
 

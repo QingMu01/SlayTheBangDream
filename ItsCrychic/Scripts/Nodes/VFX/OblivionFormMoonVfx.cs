@@ -1,4 +1,4 @@
-using BangDreamInSpire.Scripts.Utils;
+﻿using BangDreamInSpire.Scripts.Utils;
 using Godot;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Helpers;
@@ -125,6 +125,7 @@ public sealed partial class OblivionFormMoonVfx : Node2D
     private bool _geometryApplied;
     private float _moonRadius = 57f;
     private float _groundOffset = 214f;
+    private Vector2? _stageBodySize;
 
     private float _time;
     private float _orbitPhase;
@@ -205,6 +206,9 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         vfx.PlaceByCreature(creatureNode);
         return vfx;
     }
+
+    /// <summary>舞台预览按目标命中框高度换算月轮半径，不依赖生物节点。</summary>
+    internal void ConfigureStage(Vector2 bodySize) => _stageBodySize = bodySize;
 
     /// <summary>注入曲库余量读取器；每帧读取，加牌/减牌因此无需额外事件。</summary>
     public void Bind(Func<int> cardCount) => _cardCount = cardCount;
@@ -300,6 +304,11 @@ public sealed partial class OblivionFormMoonVfx : Node2D
         _swallow.Visible = false;
         _floorGlowNode.Visible = false;
         ApplyGeometry(_moonRadius);
+        if (_stageBodySize is { } stageSize)
+        {
+            var radius = Mathf.Clamp(stageSize.Y * RadiusOfBounds, 36f, 72f);
+            ApplyGeometry(radius);
+        }
 
         // 游戏内由 Power 注入驱动；未被注入（F6 预览或舞台场景）时自行演示。
         if (!_drivenExternally)

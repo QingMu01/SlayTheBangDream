@@ -29,10 +29,10 @@ C# 代码位于各项目的 `Scripts/` 目录下，Godot 资源（图片、场�
 - **美术资产**：`**/images/**`、`mod_image.png`、Spine 的 `.skel` / `.atlas` / `skeleton.png` 及其 `.import`，
   因**分发合规不入库**，只保留在本机。新克隆必须另行获取并放回对应路径，否则编辑器里图片引用显示缺失
   （C# 编译不受影响）。不要为了「让仓库完整」把它们加回 git，`.gitignore` 已显式排除。
-- **本体资源**：`BangDreamInSpire/{images,scenes,animations,fonts,materials,models,shaders,themes,addons/mega_text}`，
-  由 `tools/sync-sts2-assets.sh` 从解包源同步；已被 `.gitignore` 忽略、只服务编辑器、被 `export_presets.cfg`
-  的 `exclude_filter` 挡在 pck 之外。场景按**本体 uid**（`res://images/...`）引用它们，**新克隆必须先跑该脚本**，
-  否则编辑器里这些引用会显示资源缺失。
+- **本体资源**：`<mod-id>/{images,scenes,animations,fonts,materials,models,shaders,themes,addons/mega_text}`，
+  由 `tools/sync-sts2-assets.sh` 从解包源同步到 `BangDreamInSpire` 与 `ItsCrychic` 两个工程；已被 `.gitignore` 忽略、
+  只服务编辑器与 VFX Studio、被两个 `export_presets.cfg` 的 `exclude_filter` 挡在 pck 之外。场景按**本体 uid**
+  （`res://images/...`）引用它们，**新克隆必须先跑该脚本**，否则编辑器与内容工程 Studio 里这些引用会显示资源缺失。
 
 ## 分支与游戏版本
 

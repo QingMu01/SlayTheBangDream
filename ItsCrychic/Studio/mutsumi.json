@@ -1,0 +1,9 @@
+{
+  "duration": 3.0,
+  "background": "#2b2638",
+  "hide": ["hand"],
+  "timeline": [
+    {"at": 0.10, "effect": "mutsumi_playlist_freeze", "target": "screen", "layer": "overlay"},
+    {"at": 1.20, "effect": "mutsumi_group_activation", "target": "screen", "layer": "overlay"}
+  ]
+}

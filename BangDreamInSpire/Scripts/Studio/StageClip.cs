@@ -1,11 +1,11 @@
-#if TOOLS
+﻿#if TOOLS
 using System.Security.Cryptography;
 using System.Text.Json;
 using Godot;
 
 namespace BangDreamInSpire.Scripts.Studio;
 
-internal sealed record ClipSettings
+public sealed record ClipSettings
 {
     public sealed record SourceFile(string Path, string Sha256);
     public sealed record Point(int X, int Y);

@@ -11,6 +11,7 @@
 #
 # 选项：
 #   -s, --scene   场景 res:// 路径（必填）
+#   -p, --project-dir  Godot 工程目录，默认核心工程 BangDreamInSpire
 #   -n, --frames  帧数，默认 130
 #   -f, --fps     帧率，默认 60
 #   -o, --out     输出 mp4 路径，默认 .scratch/vfx/out/<场景名>.mp4
@@ -29,12 +30,14 @@ OUT=""
 CROP=""
 GIF=0
 GODOT="${GODOT:-}"
+PROJECT_DIR=""
 ENCODER=""
 SCENE_ARGS=()
 
 while (($#)); do
     case "$1" in
         -s|--scene)  SCENE="${2:?--scene 需要一个参数}"; shift 2 ;;
+        -p|--project-dir) PROJECT_DIR="${2:?--project-dir 需要一个目录参数}"; shift 2 ;;
         -n|--frames) FRAMES="${2:?}"; shift 2 ;;
         -f|--fps)    FPS="${2:?}"; shift 2 ;;
         -o|--out)    OUT="${2:?}"; shift 2 ;;
@@ -52,12 +55,14 @@ die() { printf '错误：%s\n' "$*" >&2; exit 1; }
 [[ -n "$SCENE" ]] || die "必须指定 -s/--scene"
 
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-PROJECT_DIR="$REPO/BangDreamInSpire"
+[[ -n "$PROJECT_DIR" ]] || PROJECT_DIR="$REPO/BangDreamInSpire"
 [[ -d "$PROJECT_DIR" ]] || die "找不到工程目录：$PROJECT_DIR"
+CSPROJ="$(find "$PROJECT_DIR" -maxdepth 1 -name '*.csproj' 2>/dev/null | head -n1)"
+[[ -n "$CSPROJ" ]] || die "工程目录里找不到 .csproj：$PROJECT_DIR"
 
 # 带条件的 GodotExe 和本机覆盖需要由 MSBuild 求值。
 if [[ -z "$GODOT" ]] && command -v dotnet >/dev/null 2>&1; then
-    GODOT="$(dotnet msbuild "$PROJECT_DIR/BangDreamInSpire.csproj" -getProperty:GodotExe)" || GODOT=""
+    GODOT="$(dotnet msbuild "$CSPROJ" -getProperty:GodotExe)" || GODOT=""
 fi
 if [[ -z "$GODOT" ]]; then
     GODOT="${GODOT_EXE:-$(command -v godot || true)}"

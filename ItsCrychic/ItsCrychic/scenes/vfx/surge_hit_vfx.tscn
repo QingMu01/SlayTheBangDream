@@ -4,7 +4,7 @@
 [ext_resource type="Shader" uid="uid://cdyontp0wd133" path="res://ItsCrychic/shaders/surge_impact_front.gdshader" id="2_front"]
 [ext_resource type="Shader" uid="uid://b7j04c8wyssuq" path="res://ItsCrychic/shaders/oscillation_wavefront.gdshader" id="3_fringe"]
 [ext_resource type="Texture2D" uid="uid://2412o0k2j8wd" path="res://ItsCrychic/images/vfx/oscillation/oscillation_shard.png" id="5_shard"]
-[ext_resource type="Texture2D" uid="uid://cuaw8f1xw0rsa" path="res://BangDreamInSpire/images/vfx/whiteRing.png" id="6_ring"]
+[ext_resource type="Texture2D" uid="uid://cuaw8f1xw0rsa" path="res://ItsCrychic/images/vfx/whiteRing.png" id="6_ring"]
 [ext_resource type="Material" uid="uid://c4ycqv0gdxvmr" path="res://themes/canvas_item_material_additive_shared.tres" id="7_add"]
 [ext_resource type="Shader" uid="uid://dbhqufordt53h" path="res://ItsCrychic/shaders/oscillation_echo_orb.gdshader" id="8_orb"]
 [ext_resource type="Shader" uid="uid://cqqkmeo2y7fc2" path="res://ItsCrychic/shaders/oscillation_echo_trail.gdshader" id="9_trail"]

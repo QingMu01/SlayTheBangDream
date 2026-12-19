@@ -1,0 +1,8 @@
+{
+  "duration": 4.5,
+  "background": "#2b2638",
+  "hide": ["hand"],
+  "timeline": [
+    {"at": 0.10, "effect": "oblivion_form_moon", "target": "player.head", "layer": "back"}
+  ]
+}

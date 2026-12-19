@@ -9,7 +9,7 @@
 | **VFX Studio 舞台** | 由舞台提供角色、目标、定位点、时间轴和重播入口 |
 | **游戏内** | 由战斗流程创建、配置和回收，命中信号可参与玩法结算 |
 
-舞台操作与录制见 [VFX Studio 手册](vfx-studio.md)，新特效实现见[开发指南](vfx-authoring.md)。
+舞台操作与录制见 [VFX Studio 手册](vfx-studio.md)（`--project core` / `--project content` 两套工程入口），新特效实现见[开发指南](vfx-authoring.md)。
 
 ## 1. 判定接口
 

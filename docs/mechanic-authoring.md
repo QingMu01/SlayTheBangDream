@@ -462,7 +462,7 @@ public sealed class MyMechanic : IBangDreamMechanic
 
 `SoundWaveEcho` 驱动回程，`oscillation_echo_orb` 和 `oscillation_echo_trail` 绘制球壳、高光和锥形尾迹。
 震荡前两颗球的画布边长为 78、69 px，第二颗沿浅弧返回。收束环贴图的来源见 §12.4。
-三目标预设保存在 [ItsCrychic/Studio/oscillation.json](../ItsCrychic/Studio/oscillation.json)（核心 VFX Studio 只加载核心工程场景，内容包场景不走该入口）。
+在内容工程 Studio 用 `python3 tools/vfx/studio.py preview --project content oscillation` 复放[三目标预设](../ItsCrychic/Studio/oscillation.json)。
 预设在 0.20 秒起手，0.50 秒同时命中。将各命中事件的 `echoes` 设为 2 可查看升级效果。
 
 ### 12.4 卡牌专属特效：激荡（震荡的先古升格）
@@ -513,7 +513,7 @@ public sealed class MyMechanic : IBangDreamMechanic
 | 两张牌的收束环 | 工程 LOCAL，`images/vfx/whiteRing.png`，`uid://cuaw8f1xw0rsa`，更早来源未记录 | `e1238122d25922a550cbb9a4360e5f09b0f516355eb582fa9e804a9e020fd0ab` |
 | 激荡碎晶和收束环的加色材质 | 本体 BODY，`res://themes/canvas_item_material_additive_shared.tres` | 按本体 `uid://c4ycqv0gdxvmr` 引用 |
 
-三目标预设保存在 [ItsCrychic/Studio/surge.json](../ItsCrychic/Studio/surge.json)（核心 VFX Studio 只加载核心工程场景，内容包场景不走该入口）。
+在内容工程 Studio 用 `python3 tools/vfx/studio.py preview --project content surge` 复放[三目标预设](../ItsCrychic/Studio/surge.json)。
 预设在 0.20、0.65、1.10 秒起手，在 0.47、0.92、1.37 秒触发命中。舞台和实战共用 `RelayOrigin`、`FitTarget` 与起手偏移。
 模拟击杀后的重新击发时，传播和命中两幕的 `from` 都填 `player`，保留相应的 `index`。
 

@@ -1,4 +1,4 @@
-using BangDreamInSpire.Scripts.Enums;
+﻿using BangDreamInSpire.Scripts.Enums;
 using BangDreamInSpire.Scripts.Interfaces.Mechanics;
 using BangDreamInSpire.Scripts.Utils.Infos;
 using BangDreamInSpire.Scripts.Utils;
@@ -93,11 +93,11 @@ public partial class MutsumiGroupActivationVfx : Node2D, IPerformAreaActivationV
     public override void _Ready()
     {
         _ringTexture = BangDreamPreloadManager.GetTexture2D(
-            "res://BangDreamInSpire/images/vfx/whiteRing.png");
+            "res://ItsCrychic/images/vfx/whiteRing.png");
         _flareTexture = BangDreamPreloadManager.GetTexture2D(
             "res://images/vfx/common/common_clean_flare_1.png");
 
-        if (VfxPreviewSupport.IsPreviewRun(this))
+        if (VfxPreviewSupport.IsPreviewRun(this) || VfxPreviewSupport.IsStudioPreview(this))
         {
             Replay();
         }
