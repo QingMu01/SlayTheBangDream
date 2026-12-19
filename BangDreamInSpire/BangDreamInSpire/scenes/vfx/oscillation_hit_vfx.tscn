@@ -31,21 +31,21 @@ script = ExtResource("1_script")
 [node name="Fringe" type="ColorRect" parent="."]
 z_index = 5
 material = SubResource("ShaderMaterial_fringe")
-offset_left = -166
-offset_top = -110
-offset_right = 166
-offset_bottom = 110
-pivot_offset = Vector2(166, 110)
+offset_left = -184
+offset_top = -120
+offset_right = 184
+offset_bottom = 120
+pivot_offset = Vector2(184, 120)
 mouse_filter = 2
 
 [node name="Front" type="ColorRect" parent="."]
 z_index = 6
 material = SubResource("ShaderMaterial_front")
-offset_left = -146
-offset_top = -90
-offset_right = 146
-offset_bottom = 90
-pivot_offset = Vector2(146, 90)
+offset_left = -100
+offset_top = -82
+offset_right = 100
+offset_bottom = 82
+pivot_offset = Vector2(100, 82)
 mouse_filter = 2
 
 [node name="Notes" type="Node2D" parent="."]

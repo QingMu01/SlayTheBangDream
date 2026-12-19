@@ -18,6 +18,7 @@ public partial class SurgeWaveVfx : Node2D
     public const float HitWaitStandard = 0.12f;
 
     private ColorRect _packet = null!;
+    private SoundWaveRibbon _ribbon = null!;
     private SoundWaveChord _chord = null!;
 
     private Vector2 _origin;
@@ -30,7 +31,7 @@ public partial class SurgeWaveVfx : Node2D
     private float _flight;
     private bool _configured;
     private bool _previewRestart;
-    private float _halfHeight = 102f;
+    private Vector2 _targetSize = new(320f, 204f);
     private Vector2 _travel;
     private float _gap;
     private Tween? _tween;
@@ -112,11 +113,7 @@ public partial class SurgeWaveVfx : Node2D
         return previous + delta.Normalized() * Mathf.Min(width * 0.30f, delta.Length() * 0.5f);
     }
 
-    internal void FitTarget(Vector2 size)
-    {
-        // 矮小目标的意图和血条紧邻身体，收波时要让出两端。
-        _halfHeight = size.Y > 0f ? Mathf.Clamp(size.Y * 0.50f, 68f, 120f) : 102f;
-    }
+    internal void FitTarget(Vector2 size) => _targetSize = size;
 
     public void Configure(
         Vector2 origin, Vector2 target, Vector2 chordPoint, int index, int totalHits, bool relay,
@@ -138,6 +135,7 @@ public partial class SurgeWaveVfx : Node2D
     public override void _Ready()
     {
         _packet = GetNode<ColorRect>("Packet");
+        _ribbon = new SoundWaveRibbon(GetNode<Node2D>("Ribbon"));
         _chord = new SoundWaveChord(GetNode<ColorRect>("Chord"));
 
         if (VfxPreviewSupport.AutoPlayOnReady)
@@ -153,10 +151,11 @@ public partial class SurgeWaveVfx : Node2D
         GlobalPosition = _origin;
         // 缩放特效或后景图层时，世界落点仍须对齐敌人。
         _travel = ToLocal(_target);
-        var count = 1 << Math.Min(_index, 3);
-        _gap = Mathf.Clamp(0.52f * _travel.Length() / Math.Max(count - 1, 1), 13f, 34f);
-        // 速度线比单弧更长，八道波前的最后一弧则可能超过速度线。
-        var halfWidth = Mathf.Max(232f, 112f + _gap * (count - 1));
+        var rank = Math.Min(_index, 3);
+        _ribbon.Configure([(_travel, _targetSize)], rank + 1);
+        var count = 1 << rank;
+        _gap = Mathf.Clamp(0.58f * _travel.Length() / Math.Max(count - 1, 1), 15f, 44f);
+        var halfWidth = 100f + _gap * (count - 1);
         var size = new Vector2(2f * halfWidth, 304f);
         _packet.Size = size;
         _packet.PivotOffset = size * 0.5f;
@@ -191,31 +190,27 @@ public partial class SurgeWaveVfx : Node2D
         var flight = Mathf.Clamp((time - _charge) / _flight, 0f, 1f);
         var tail = Mathf.Clamp((time - _charge - _flight) / TailSeconds, 0f, 1f);
         _chord.Apply(time - _charge, charge, _relay ? 0.44f : 1f);
+        _ribbon.Apply(flight, tail);
         ApplyPacket(charge, flight, tail);
     }
 
     private void ApplyPacket(float charge, float flight, float tail)
     {
         var spread = 1f - Mathf.Pow(1f - flight, 3f);
-        var gap = Mathf.Lerp(Mathf.Min(_gap, 14f), _gap, spread);
-        var close = Mathf.SmoothStep(0.48f, 1f, flight);
-        var height = Mathf.Lerp(32f + 31f * charge + (_relay ? 27f : 48f) * spread, _halfHeight, close);
-        var thickness = gap * Mathf.Lerp(_relay ? 0.33f : 0.51f, 0.60f, close);
-        var bow = Mathf.Lerp(12f + 44f * spread, _halfHeight * 0.40f, close);
-        var pull = _relay ? -42f * (1f - charge) : 0f;
-        var reach = (_isFinal ? 164f : 64f) * tail;
-        var advance = _travel * flight + _travel.Normalized() * (pull + reach);
+        var gap = Mathf.Lerp(Mathf.Min(_gap, 13f), _gap, spread);
+        // 波前在落点前收窄，给小体型目标的意图和血条留空。
+        var fit = Mathf.Clamp(_targetSize.Y * 0.40f, 39f, 94f);
+        var height = Mathf.Lerp(24f + 20f * charge + 36f * spread, fit, Mathf.SmoothStep(0.52f, 1f, flight));
+        var pull = _relay ? -38f * (1f - charge) : 0f;
+        var advance = _travel * flight + _travel.Normalized() * (pull + 42f * tail);
+        var gather = _relay ? charge : Mathf.SmoothStep(0.76f, 1f, charge);
+        var fade = 1f - Mathf.SmoothStep(0f, 0.20f, tail);
         _packet.Position = advance - _packet.PivotOffset;
         _packet.SetInstanceShaderParameter("front_gap", gap);
-        _packet.SetInstanceShaderParameter("half_height", height * (1f - 0.24f * tail));
-        _packet.SetInstanceShaderParameter("bow", bow + 16f * tail);
-        // 尾迹长约 170px，离弦前显示会划过演奏者的脸。
-        var streaks = Mathf.Sin(Mathf.Pi * flight) * Mathf.SmoothStep(170f, 310f, advance.Length());
-        _packet.SetInstanceShaderParameter("speed_lines", streaks);
-        _packet.SetInstanceShaderParameter("thickness", thickness * (0.30f + 0.70f * charge) * (1f - 0.7f * tail));
-        _packet.SetInstanceShaderParameter("split", Mathf.SmoothStep(0.04f, 0.83f, tail));
-        var gather = _relay ? charge : Mathf.SmoothStep(0.60f, 1f, charge);
-        _packet.SetInstanceShaderParameter("intensity", gather * (1f - tail));
+        _packet.SetInstanceShaderParameter("half_height", height);
+        _packet.SetInstanceShaderParameter("bow", Mathf.Lerp(7f, 0.34f * height, spread));
+        _packet.SetInstanceShaderParameter("thickness", Mathf.Clamp(gap * 0.25f, 3.6f, 9f));
+        _packet.SetInstanceShaderParameter("intensity", (0.58f + 0.42f * spread) * gather * fade);
     }
 
     private void OnPlaybackFinished()

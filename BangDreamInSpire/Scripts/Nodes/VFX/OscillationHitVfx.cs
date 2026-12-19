@@ -7,7 +7,7 @@ using MegaCrit.Sts2.Core.TestSupport;
 
 namespace BangDreamInSpire.Scripts.Nodes.VFX;
 
-/// <summary>震荡群攻的每个目标独立起振，余音回程与伤害结算解耦。见 docs/mechanic-authoring.md 12.3。</summary>
+/// <summary>震荡群攻同拍迸出火花，余音回程独立于伤害结算。见 docs/mechanic-authoring.md 12.3。</summary>
 [Tool]
 public partial class OscillationHitVfx : Node2D
 {
@@ -56,8 +56,7 @@ public partial class OscillationHitVfx : Node2D
     {
         _worldPoints = (target, caster + new Vector2(0f, -24f));
         _incomingAngle = (target - caster - SoundWaveChord.AnchorOffset).Angle();
-        var fit = size is { X: > 0f, Y: > 0f } ? (size.X / 320f + size.Y / 300f) * 0.5f : 1f;
-        _bodyFit = Mathf.Sqrt(Mathf.Clamp(fit, 0.55f, 1.9f));
+        _bodyFit = SoundWaveImpact.Fit(size);
         _noteCount = noteCount;
         if (IsNodeReady())
             Replay();

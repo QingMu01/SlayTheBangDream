@@ -12,7 +12,6 @@ namespace BangDreamInSpire.Scripts.Nodes.VFX;
 public partial class SurgeHitVfx : Node2D
 {
     private const string ScenePath = "res://BangDreamInSpire/scenes/vfx/surge_hit_vfx.tscn";
-    private static readonly Vector2 DesignBodySize = new(320f, 300f);
 
     private const float ShardStart = 0.025f;
     private const float ShardLife = 0.23f;
@@ -21,8 +20,7 @@ public partial class SurgeHitVfx : Node2D
     private readonly List<ShardTrack> _shards = [];
     private SoundWaveEcho _echo = null!;
 
-    private ColorRect _front = null!;
-    private Vector2 _frontBaseScale;
+    private SoundWaveImpact _impact = null!;
 
     private Vector2? _spawnWorld;
     private Vector2? _absorbWorld;
@@ -82,13 +80,7 @@ public partial class SurgeHitVfx : Node2D
         return vfx;
     }
 
-    internal void FitTarget(Vector2 size)
-    {
-        var fit = size is { X: > 0f, Y: > 0f }
-            ? (size.X / DesignBodySize.X + size.Y / DesignBodySize.Y) * 0.5f
-            : 1f;
-        _bodyFit = Mathf.Sqrt(Mathf.Clamp(fit, 0.55f, 1.9f));
-    }
+    internal void FitTarget(Vector2 size) => _bodyFit = SoundWaveImpact.Fit(size);
 
     public void ConfigureStage(
         Vector2 targetWorld, Vector2 casterWorld, float incomingAngle, int index, bool isFinal, int echoCount)
@@ -105,8 +97,7 @@ public partial class SurgeHitVfx : Node2D
 
     public override void _Ready()
     {
-        _front = GetNode<ColorRect>("Front");
-        _frontBaseScale = _front.Scale;
+        _impact = new SoundWaveImpact(this);
         _echo = new SoundWaveEcho(this);
 
         for (var i = 0; i < MaxShards; i++)
@@ -149,31 +140,16 @@ public partial class SurgeHitVfx : Node2D
 
     private void ApplyGeometry()
     {
-        SoundWaveEcho.ConfigureQuad(_front, _front.Size);
-        _front.Rotation = _incomingAngle;
         var absorb = _absorbWorld is { } point ? ToLocal(point) : new Vector2(-360f, -60f);
+        _impact.Configure(absorb, _incomingAngle, _bodyFit, _index + 1, _isFinal);
         _echo.Configure(absorb, _echoCount, 94f);
     }
 
     private void ApplyState(float time)
     {
-        ApplyFront(time);
+        _impact.Apply(time);
         ApplyShards(time);
         _echo.Apply(time);
-    }
-
-    private void ApplyFront(float time)
-    {
-        var local = Mathf.Clamp(time / (_isFinal ? 0.18f : 0.14f), 0f, 1f);
-        _front.Visible = local < 1f;
-        if (!_front.Visible)
-            return;
-
-        var weight = 0.82f + _index * 0.075f + (_isFinal ? 0.12f : 0f);
-        var size = Mathf.Lerp(0.62f, 1.08f, EaseOutCubic(Mathf.Min(time / 0.055f, 1f)));
-        _front.Scale = _frontBaseScale * (size * weight * _bodyFit);
-        _front.SetInstanceShaderParameter("release", Mathf.SmoothStep(0.18f, 1f, local));
-        _front.SetInstanceShaderParameter("intensity", 1f - Mathf.SmoothStep(0.42f, 1f, local));
     }
 
     private void ApplyShards(float time)
@@ -193,7 +169,7 @@ public partial class SurgeHitVfx : Node2D
             shard.Node.Position = new Vector2(offset.X, offset.Y * 0.67f + 14f * local * local);
             shard.Node.Rotation = direction.Angle() + Mathf.Pi * 0.25f;
             shard.Node.Scale = shard.BaseScale * Mathf.Lerp(0.90f, 0.20f, local);
-            shard.Node.Modulate = shard.BaseColor with { A = shard.BaseColor.A * 0.76f * (1f - local * local) };
+            shard.Node.Modulate = shard.BaseColor with { A = shard.BaseColor.A * 0.54f * (1f - local * local) };
         }
     }
 

@@ -1,10 +1,17 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" uid="uid://mql6vs58ip1w" path="res://Scripts/Nodes/VFX/SurgeWaveVfx.cs" id="1_script"]
 [ext_resource type="Shader" uid="uid://ceeeeyqx7f4hq" path="res://BangDreamInSpire/shaders/surge_pressure_wave.gdshader" id="2_wave"]
+[ext_resource type="Shader" uid="uid://ct54ctxgr4kfd" path="res://BangDreamInSpire/shaders/oscillation_pressure_wave.gdshader" id="3_ribbon"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ribbon"]
+shader = ExtResource("3_ribbon")
+shader_parameter/body = Color(0.28, 0.38, 0.92, 1)
+shader_parameter/ice = Color(0.49, 0.91, 1, 1)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_packet"]
 shader = ExtResource("2_wave")
+shader_parameter/compression = true
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_strings"]
 shader = ExtResource("2_wave")
@@ -13,6 +20,17 @@ shader_parameter/body = Color(0.36, 0.77, 1, 1)
 
 [node name="SurgeWaveVfx" type="Node2D"]
 script = ExtResource("1_script")
+
+[node name="Ribbon" type="Node2D" parent="."]
+z_index = 3
+
+[node name="Span" type="ColorRect" parent="Ribbon"]
+material = SubResource("ShaderMaterial_ribbon")
+offset_top = -112
+offset_right = 540
+offset_bottom = 112
+pivot_offset = Vector2(0, 112)
+mouse_filter = 2
 
 [node name="Packet" type="ColorRect" parent="."]
 z_index = 4

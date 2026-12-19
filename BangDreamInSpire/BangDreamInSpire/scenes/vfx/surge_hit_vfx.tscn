@@ -1,7 +1,8 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" uid="uid://gadecybvsbcm" path="res://Scripts/Nodes/VFX/SurgeHitVfx.cs" id="1_script"]
 [ext_resource type="Shader" uid="uid://cdyontp0wd133" path="res://BangDreamInSpire/shaders/surge_impact_front.gdshader" id="2_front"]
+[ext_resource type="Shader" uid="uid://b7j04c8wyssuq" path="res://BangDreamInSpire/shaders/oscillation_wavefront.gdshader" id="3_fringe"]
 [ext_resource type="Texture2D" uid="uid://2412o0k2j8wd" path="res://BangDreamInSpire/images/vfx/oscillation/oscillation_shard.png" id="5_shard"]
 [ext_resource type="Texture2D" uid="uid://cuaw8f1xw0rsa" path="res://BangDreamInSpire/images/vfx/whiteRing.png" id="6_ring"]
 [ext_resource type="Material" uid="uid://c4ycqv0gdxvmr" path="res://themes/canvas_item_material_additive_shared.tres" id="7_add"]
@@ -10,6 +11,10 @@
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_front"]
 shader = ExtResource("2_front")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_fringe"]
+shader = ExtResource("3_fringe")
+shader_parameter/gold = Color(1, 0.58, 0.18, 1)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_orb"]
 shader = ExtResource("8_orb")
@@ -25,6 +30,16 @@ shader_parameter/tip_ratio = 0.07
 
 [node name="SurgeHitVfx" type="Node2D"]
 script = ExtResource("1_script")
+
+[node name="Fringe" type="ColorRect" parent="."]
+z_index = 4
+material = SubResource("ShaderMaterial_fringe")
+offset_left = -214
+offset_top = -148
+offset_right = 214
+offset_bottom = 148
+pivot_offset = Vector2(214, 148)
+mouse_filter = 2
 
 [node name="Front" type="ColorRect" parent="."]
 z_index = 5
@@ -46,7 +61,7 @@ hframes = 2
 vframes = 2
 frame = 0
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.231, 0.231)
 texture = ExtResource("5_shard")
@@ -59,7 +74,7 @@ hframes = 2
 vframes = 2
 frame = 1
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.171, 0.171)
 texture = ExtResource("5_shard")
@@ -72,7 +87,7 @@ hframes = 2
 vframes = 2
 frame = 2
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.271, 0.271)
 texture = ExtResource("5_shard")
@@ -85,7 +100,7 @@ hframes = 2
 vframes = 2
 frame = 3
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.151, 0.151)
 texture = ExtResource("5_shard")
@@ -98,7 +113,7 @@ hframes = 2
 vframes = 2
 frame = 1
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.201, 0.201)
 texture = ExtResource("5_shard")
@@ -111,7 +126,7 @@ hframes = 2
 vframes = 2
 frame = 0
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.251, 0.251)
 texture = ExtResource("5_shard")
@@ -124,7 +139,7 @@ hframes = 2
 vframes = 2
 frame = 2
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.171, 0.171)
 texture = ExtResource("5_shard")
@@ -137,7 +152,7 @@ hframes = 2
 vframes = 2
 frame = 3
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.221, 0.221)
 texture = ExtResource("5_shard")
@@ -150,7 +165,7 @@ hframes = 2
 vframes = 2
 frame = 0
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.151, 0.151)
 texture = ExtResource("5_shard")
@@ -163,7 +178,7 @@ hframes = 2
 vframes = 2
 frame = 1
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.191, 0.191)
 texture = ExtResource("5_shard")
@@ -176,7 +191,7 @@ hframes = 2
 vframes = 2
 frame = 2
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.161, 0.161)
 texture = ExtResource("5_shard")
@@ -189,7 +204,7 @@ hframes = 2
 vframes = 2
 frame = 3
 modulate = Color(0.86, 0.92, 1, 0.9)
-z_index = 12
+z_index = 6
 material = ExtResource("7_add")
 scale = Vector2(0.141, 0.141)
 texture = ExtResource("5_shard")
@@ -200,7 +215,7 @@ texture = ExtResource("5_shard")
 visible = false
 
 [node name="Trail" type="ColorRect" parent="Notes/Note0"]
-z_index = 13
+z_index = 7
 material = SubResource("ShaderMaterial_trail")
 offset_left = -62.225
 offset_top = -22.27
@@ -210,7 +225,7 @@ pivot_offset = Vector2(62.225, 22.27)
 mouse_filter = 2
 
 [node name="Orb" type="ColorRect" parent="Notes/Note0"]
-z_index = 14
+z_index = 8
 material = SubResource("ShaderMaterial_orb")
 offset_left = -65.5
 offset_top = -65.5
@@ -223,7 +238,7 @@ mouse_filter = 2
 visible = false
 
 [node name="Trail" type="ColorRect" parent="Notes/Note1"]
-z_index = 13
+z_index = 7
 material = SubResource("ShaderMaterial_trail")
 offset_left = -56.05
 offset_top = -20.06
@@ -233,7 +248,7 @@ pivot_offset = Vector2(56.05, 20.06)
 mouse_filter = 2
 
 [node name="Orb" type="ColorRect" parent="Notes/Note1"]
-z_index = 14
+z_index = 8
 material = SubResource("ShaderMaterial_orb")
 offset_left = -59
 offset_top = -59
@@ -246,7 +261,7 @@ mouse_filter = 2
 visible = false
 
 [node name="Trail" type="ColorRect" parent="Notes/Note2"]
-z_index = 13
+z_index = 7
 material = SubResource("ShaderMaterial_trail")
 offset_left = -49.875
 offset_top = -17.85
@@ -256,7 +271,7 @@ pivot_offset = Vector2(49.875, 17.85)
 mouse_filter = 2
 
 [node name="Orb" type="ColorRect" parent="Notes/Note2"]
-z_index = 14
+z_index = 8
 material = SubResource("ShaderMaterial_orb")
 offset_left = -52.5
 offset_top = -52.5
@@ -266,11 +281,10 @@ pivot_offset = Vector2(52.5, 52.5)
 mouse_filter = 2
 
 [node name="Absorb" type="Node2D" parent="."]
-z_index = 16
+z_index = 8
 
 [node name="Ring" type="Sprite2D" parent="Absorb"]
 modulate = Color(0.8, 0.9, 1, 0.9)
-z_index = 16
 material = ExtResource("7_add")
 scale = Vector2(0.2875, 0.2875)
 texture = ExtResource("6_ring")

@@ -2,7 +2,7 @@ using Godot;
 
 namespace BangDreamInSpire.Scripts.Nodes.VFX;
 
-/// <summary>同一拍内，各个落点的驻波方向和衰减取决于声源距离。见 docs/mechanic-authoring.md 12.3。</summary>
+/// <summary>声波落点处的短闪和飞散火花。见 docs/mechanic-authoring.md 12.3。</summary>
 internal sealed class SoundWaveImpact
 {
     private readonly ColorRect _front;
@@ -20,35 +20,43 @@ internal sealed class SoundWaveImpact
         SoundWaveEcho.ConfigureQuad(_fringe, _fringe.Size);
     }
 
-    public void Configure(Vector2 absorb, float angle, float bodyFit)
+    public static float Fit(Vector2 size)
     {
-        // 同屏目标共用伤害时刻，固定相位差让重播和单帧检查可复现。
-        var phase = absorb.Length() * 0.014f;
-        Bend = Mathf.Cos(phase);
-        var pitch = Mathf.Sin(phase);
-        _duration = 0.218f + Bend * 0.052f;
-        _size = bodyFit * (1f + pitch * 0.12f);
+        var fit = size is { X: > 0f, Y: > 0f } ? (size.X / 320f + size.Y / 300f) * 0.5f : 1f;
+        return Mathf.Sqrt(Mathf.Clamp(fit, 0.55f, 1.9f));
+    }
 
-        _front.Rotation = angle + Bend * 0.43f;
-        _fringe.Rotation = angle - pitch * 0.42f + 0.14f * Bend;
-        _fringe.Scale = new Vector2(1f - Bend * 0.12f, 0.90f + Bend * 0.10f) * _size;
+    public void Configure(Vector2 absorb, float angle, float bodyFit, int level = 0, bool finale = false)
+    {
+        // 距离决定散射方向，多目标同拍受击也能保留每一处的轮廓。
+        var phase = absorb.Length() * 0.014f + level * 1.47f;
+        Bend = Mathf.Cos(phase);
+        var tilt = Mathf.Sin(phase);
+        _duration = 0.21f + Bend * 0.041f + level * 0.013f + (finale ? 0.046f : 0f);
+        _size = bodyFit * (1f + tilt * 0.12f + level * 0.068f + (finale ? 0.16f : 0f));
+
+        _front.Rotation = angle + Bend * 0.55f;
+        _fringe.Rotation = Mathf.Sin(angle) * 0.20f + tilt * 0.10f;
+        _fringe.Scale = Vector2.One * _size;
         _front.SetInstanceShaderParameter("phase", phase);
         _fringe.SetInstanceShaderParameter("phase", phase);
+        _fringe.SetInstanceShaderParameter("count", 7f + Mathf.Round(tilt * 1.5f) + level * 2f);
+        _fringe.SetInstanceShaderParameter("finale", finale);
     }
 
     public void Apply(float time)
     {
-        var local = Mathf.Clamp(time / _duration, 0f, 1f);
-        _front.Visible = _fringe.Visible = local < 1f;
-        if (!_front.Visible)
-            return;
+        var age = Mathf.Clamp(time / _duration, 0f, 1f);
+        _front.Visible = age < 0.58f;
+        if (_front.Visible)
+        {
+            var pop = Mathf.SmoothStep(0f, 0.17f + 0.07f * Bend, age);
+            var collapse = Mathf.SmoothStep(0.20f, 0.58f, age);
+            _front.Scale = Vector2.One * (_size * (0.64f + 0.49f * pop - 0.95f * collapse));
+            _front.SetInstanceShaderParameter("intensity", 1f - collapse);
+        }
 
-        var pop = Mathf.SmoothStep(0f, 0.26f + 0.10f * Bend, local);
-        var damping = Mathf.SmoothStep(0.27f, 0.86f, local);
-        _front.Scale = Vector2.One * (_size * (0.58f + 0.58f * pop - 0.32f * damping));
-        _front.SetInstanceShaderParameter("release", local);
-        _front.SetInstanceShaderParameter("intensity", 1f - damping);
-        _fringe.SetInstanceShaderParameter("release", local);
-        _fringe.SetInstanceShaderParameter("intensity", (0.35f + 0.65f * pop) * (1f - Mathf.SmoothStep(0.45f, 1f, local)));
+        _fringe.Visible = age < 1f;
+        _fringe.SetInstanceShaderParameter("release", age);
     }
 }
