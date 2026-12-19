@@ -49,19 +49,26 @@ internal sealed class SoundWaveEcho
         }
     }
 
-    public void Configure(Vector2 absorb, int echoCount, float orbSize)
+    public void Configure(Vector2 absorb, int echoCount, float orbSize, float? groupBend = null)
     {
         _echoCount = Mathf.Clamp(echoCount, 0, MaxNotes);
+        // 群攻的余音随声源远近错开，浅弧避开相邻目标的血条。
+        var bendOffset = groupBend ?? 0f;
         var launch = new Vector2(0f, -6f);
         var travel = absorb - launch;
         var normal = new Vector2(-travel.Y, travel.X).Normalized();
         for (var i = 0; i < _notes.Count; i++)
         {
             var track = _notes[i];
-            var bend = (i % 2 == 0 ? 1f : -1f) * Mathf.Lerp(96f, 52f, i / 2f);
+            var bend = i switch
+            {
+                0 => 96f + bendOffset * 22f,
+                1 => groupBend.HasValue ? 28f : -74f,
+                _ => 52f
+            };
             _notes[i] = track with
             {
-                Delay = NoteStart + i * NoteStagger,
+                Delay = NoteStart + bendOffset * 0.018f + i * NoteStagger,
                 P0 = launch + new Vector2(-8f + i * 14f, -14f + i * 10f),
                 P1 = absorb + new Vector2(0f, i * -8f),
                 Control = launch + travel * 0.5f + normal * bend,

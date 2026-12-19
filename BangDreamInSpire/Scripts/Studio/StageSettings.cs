@@ -37,7 +37,7 @@ internal sealed record Cue
     public float Charge { get; init; } = 0.15f;
     public int Index { get; init; }
     public int Hits { get; init; } = 1;
-    public int Echoes { get; init; } = 3;
+    public int? Echoes { get; init; }
 }
 
 internal sealed record StageSettings

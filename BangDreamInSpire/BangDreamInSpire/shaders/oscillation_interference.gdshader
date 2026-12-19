@@ -1,67 +1,39 @@
 shader_type canvas_item;
-render_mode blend_add;
+render_mode blend_mix, unshaded;
 
-// 反射驻波：表面处压力腹点，条纹间距 λ/2，亮度按拍频脉动、位置不动。
-// 局部 +x 指向物体表面（节点按来波方向旋转过）。
-// 见 docs/mechanic-authoring.md 12.3。
-
-instance uniform vec2 quad_size = vec2(760.0, 620.0);
-
-// 物体表面在局部 x 的位置（px）。
-instance uniform float wall_offset = 0.0;
-
-// 相邻亮纹间距（px，约半波长）。
-instance uniform float spacing = 74.0;
-
-// 离开表面后的衰减长度（px）。
-instance uniform float fade_length = 230.0;
-
-// 亮纹弯曲量（px）：球面波前不是平面。
-instance uniform float bow = 18.0;
-
-// 拍频包络 0..1。
-instance uniform float pulse = 1.0;
-
-// 条纹锐度：0 柔和，1 细如刻线。
-instance uniform float line_sharpness = 0.55;
-
+instance uniform vec2 quad_size = vec2(292.0, 180.0);
+instance uniform float phase = 0.0;
+instance uniform float release = 0.0;
 instance uniform float intensity = 1.0;
 
-instance uniform vec4 line_color : source_color = vec4(0.9, 0.95, 1.0, 1.0);
-uniform float peak_alpha = 0.9;
+uniform vec4 blue : source_color = vec4(0.27, 0.48, 0.94, 1.0);
+uniform vec4 ice : source_color = vec4(0.53, 0.91, 1.0, 1.0);
+uniform vec4 flash : source_color = vec4(1.0, 0.98, 0.81, 1.0);
 
-// 软饱和：硬 clamp 到 1 会在加色层留下等值线硬边。
-float SaturateAlpha(float a)
-{
-	const float knee = 0.85;
-	if (a <= knee) {
-		return a;
-	}
-	return knee + (1.0 - knee) * (1.0 - exp(-(a - knee) / (1.0 - knee)));
+float stroke(float distance_px, float radius) {
+	float aa = max(0.85, 0.6 * fwidth(distance_px));
+	return 1.0 - smoothstep(radius - aa, radius + aa, abs(distance_px));
 }
 
-void fragment()
-{
-	vec2 centered = (UV - 0.5) * quad_size;
-	float normalized_y = centered.y / max(quad_size.y * 0.5, 0.0001);
-	float curve = bow * (1.0 - normalized_y * normalized_y);
-
-	// 离表面的距离：只在物体前方（来波一侧）有条纹。
-	float distance = wall_offset - centered.x - curve;
-	float envelope = step(0.0, distance) * exp(-distance / fade_length);
-
-	// 驻波：表面处为亮纹，向外按 λ/2 交替。
-	float profile = cos(distance / max(spacing, 1.0) * 6.2831853);
-	float bright = pow(max(profile, 0.0), 1.0 + line_sharpness * 2.5);
-
-	// 纵向羽化，避免矩形边。
-	float vertical = 1.0 - smoothstep(0.66, 1.0, abs(normalized_y));
-
-	float alpha = envelope * bright * vertical * (0.30 + 0.70 * pulse) * intensity * peak_alpha;
-
-	// 画布边缘羽化。
-	float border = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));
-	alpha *= smoothstep(0.0, 0.06, border);
-
-	COLOR = vec4(line_color.rgb, SaturateAlpha(alpha));
+void fragment() {
+	vec2 p = (UV - 0.5) * quad_size;
+	float wave = p.x * (0.056 + 0.016 * sin(phase));
+	float envelope = 1.0 - smoothstep(0.0, 122.0, abs(p.x + 16.0 * sin(phase)));
+	float t = release * 9.0 + 1.06 * cos(phase);
+	// 节点固定，两组波腹以不同频率回弹。
+	float height = (1.0 - release) * envelope;
+	float fundamental = 55.0 * sin(wave) * cos(t - 1.52);
+	float overtone = 12.0 * sin(2.0 * wave) * cos(t * 2.0 + phase);
+	float y1 = height * (fundamental + overtone);
+	float y2 = height * (-0.7 * fundamental + overtone);
+	float taper = 1.0 - smoothstep(76.0, 130.0, abs(p.x));
+	float slope = abs(cos(wave) * cos(t - 1.52));
+	float width = (2.1 + (8.6 + 8.0 * slope) * height) * taper;
+	float line = stroke(p.y - y1, width);
+	float crest = stroke(p.y - y1 + width * 0.15, width * 0.51);
+	float reflection = stroke(p.y - y2, width * 0.40);
+	float core = (1.0 - smoothstep(0.46, 1.0, length(p / vec2(29.0, 20.0)))) * (1.0 - smoothstep(0.07, 0.42, release));
+	vec3 tint = mix(blue.rgb, ice.rgb, max(line, reflection * 0.70));
+	tint = mix(tint, flash.rgb, max(core, crest * (0.48 + 0.52 * envelope)));
+	COLOR = vec4(tint, max(max(line, reflection * 0.73), core) * taper * intensity);
 }

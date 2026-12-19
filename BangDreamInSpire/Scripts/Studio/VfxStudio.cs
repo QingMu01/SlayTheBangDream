@@ -221,15 +221,14 @@ public partial class VfxStudio : Node2D
             case SurgeHitVfx hit:
                 var origin = cue.From == "player" ? start + SoundWaveChord.AnchorOffset : start;
                 hit.ConfigureStage(target, _layout.Point("player"), (target - origin).Angle(), cue.Index,
-                    cue.Index == cue.Hits - 1, cue.Echoes);
+                    cue.Index == cue.Hits - 1, cue.Echoes ?? SoundWaveEcho.MaxNotes);
                 hit.FitTarget(_layout.Size(cue.Target));
                 break;
             case OscillationWaveVfx wave:
-                wave.ConfigureTargets(start, _layout.EnemySpawns);
+                wave.ConfigureTargets(start, _layout.EnemyTargets, cue.Charge, OscillationWaveVfx.FrontTravelSeconds);
                 break;
             case OscillationHitVfx hit:
-                hit.ConfigureStage(start - target + new Vector2(0, -24), angle, noteCount: cue.Echoes);
-                hit.FitTarget(_layout.Size(cue.Target));
+                hit.ConfigureHit(target, start, _layout.Size(cue.Target), cue.Echoes ?? 1);
                 break;
             case TouchKeyShadowlessCastVfx cast:
                 cast.ConfigureCast(start, target, cue.Charge);

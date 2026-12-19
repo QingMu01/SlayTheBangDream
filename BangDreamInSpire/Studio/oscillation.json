@@ -1,0 +1,14 @@
+{
+  "duration": 1.5,
+  "enemies": [
+    {"position": [1060, 700]},
+    {"position": [1350, 615]},
+    {"position": [1630, 710]}
+  ],
+  "timeline": [
+    {"at": 0.20, "effect": "oscillation_wave_vfx"},
+    {"at": 0.50, "effect": "oscillation_hit_vfx", "target": "enemy0", "echoes": 1},
+    {"at": 0.50, "effect": "oscillation_hit_vfx", "target": "enemy1", "echoes": 1},
+    {"at": 0.50, "effect": "oscillation_hit_vfx", "target": "enemy2", "echoes": 1}
+  ]
+}

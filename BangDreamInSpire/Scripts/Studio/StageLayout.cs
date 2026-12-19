@@ -50,7 +50,8 @@ internal sealed class StageLayout
             _layers[layer].Hide();
     }
 
-    public IEnumerable<Vector2> EnemySpawns => _sizes.Keys.Where(id => id != "player").Select(Point);
+    public IEnumerable<(Vector2 Point, Vector2 Size)> EnemyTargets =>
+        _sizes.Keys.Where(id => id != "player").Select(id => (Point(id), Size(id)));
 
     public Vector2 Size(string name) => _sizes.GetValueOrDefault(name.Split('.')[0]);
     public Node2D Layer(string name) => _layers[name];
