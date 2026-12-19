@@ -483,74 +483,61 @@ public sealed class MyMechanic : IBangDreamMechanic
 
 **素材来源**：回波球与拖尾**不用贴图**（两支 shader，随仓库入库）；`oscillation_shard.png`
 （LOCAL，Polaris `fx_301403_tex_002` uuid `9d0b74d2-b8d6-4580-a163-79ee596bd38e`，2×2 白色弧形划痕）
-作碎片；`dot.png`（击弦核心）与 `whiteRing.png`（抵达收束环）为本体 BODY 直接引用。碎晶按
+作碎片。`dot.png`（击弦核心）直接引用本体 BODY，`whiteRing.png`（抵达收束环）复用工程 LOCAL。碎晶按
 `check_asset_origin.py` 判为 LOCAL 才复制进 `images/vfx/oscillation/`；同名同目录的两个新 shader
 （`oscillation_pressure_wave` / `oscillation_wavefront` / `oscillation_interference`）随仓库入库。
 
 ### 12.4 卡牌专属特效：激荡（震荡的先古升格）
 
-「激荡」是 `震荡` 的先古版（`[RegisterArchaicToothTranscendence(typeof(Surge))]` + `CardRarity.Ancient`）：
-1 费、Attack、全体目标但**依次**结算——命中第 i 个可命中敌人造成 `10·2^i`（升级 `12·2^i`），
-每次命中生成 3 点 `余音`。特效要回答的问题是「凭什么每一下都翻倍」，所以**翻倍本身必须是可见的**。
+祥子击弦，一道冰蓝色弧波从琴键右端弹出。命中时，暖白星芒在敌人身上短促闪现，两段波纹向外荡开。
+弧波从这名敌人身侧弹向下一名敌人，每次接力时数量翻倍。三颗蓝色余音沿弧线飞回祥子。
 
-| 项 | 事实 | 出处 |
-|---|---|---|
-| 触发 | `Surge.OnPlay`：`WithAttackerFx` 放每击的传播幕；`BeforeAttackHit` 收窄目标、翻倍伤害、放命中幕；`AfterAttackHit` 入账 `余音` | `ItsCrychic/Scripts/Cards/Saki/Attack/Surge.cs` |
-| 时序 | `WithWaitBeforeHit(HitWaitFast, HitWaitStandard)`（0.08 / 0.12s）；波前飞行时长与这两个值**同一个常量**，命中幕落在波前抵达那一刻 | `SurgeWaveVfx.TravelSeconds` |
-| 命中幕的挂点 | **不用** `WithHitVfxNode`：多目标时它对每个存活敌人各建一次节点、且早于 hook 收窄目标，会在所有敌人身上各放一份。改为在 `BeforeAttackHit` 里按 `context.HitIndex` 只给 `_enemiesSnapshot[index]` 建一次 | 同上 |
-| 蓄势时长 | 每击的 `TriggerAnim("Attack")` 会被 `await`（普通 0.15s / 快速 0.075s），这段等待在逐击等待**之前**。施法幕把它当「蓄势」，飞行段只用逐击等待；两段相加正好等于「攻击者 VFX 创建 → 命中毒钩子」的真实间隔 | `SurgeWaveVfx.AttackAnimWait` |
-| 基类 | 两者都是 `Node2D`，不参与结算（命中幕 0.60s / 末击 0.74s，可超出伤害结算） | 按 §2 判定 |
-| 单次时长 | 三敌时逐击间隔 0.47s（0.15 动画 + 0.12 逐击 + 0.20 结算尾等待），三击约 1.6s，末击余波到 2.5s 前散尽 | 合成舞台录帧 |
+**触发与时序**
 
-**翻倍的视觉语法：数量，而不是尺寸**
+[Surge.cs](../ItsCrychic/Scripts/Cards/Saki/Attack/Surge.cs) 在出牌时记录可命中敌人的顺序。
+这张 1 费攻击牌按快照逐个命中，第 `i` 个目标从 0 计，基础伤害为 `10 × 2^i`，升级后为 `12 × 2^i`。
 
-- **波前道数 = `2^i`**：第 0/1/2/3 击分别是 1/2/4/8 道**等幅**平行波前。首击是一道带疏密尾峰的单弧
-  （与震荡同形、同族）；从第二击起，尾峰退场、换成越叠越厚的前列——「衰减」是震荡的语汇，
-  「越来越厚的压力」才是激荡的。
-- **弦数 = 已击次数（i+1）**：演奏者的每一次挥击多留一根还在响的弦（1/2/3/4 根），
-  这是**动作**的累积；翻倍由波前道数承担，两者不重复计数。
-- **命中叠层 = `2^i` 道波前一起压平**：越往后一起砸在表面上的层数越多、抖得越狠、
-  碎晶多 2 片、驻波条纹更密更亮。末击再额外加一层：波前厚 1.3×、核心 1.3×、碎晶 +3。
-- **色温只做陪衬**：阶数越高越往白走（`2^i` 的道数才是主读），不做单纯换色。
+- `WithAttackerFx` 每击创建一次 `SurgeWaveVfx`。蓄势时长取 `AttackAnimWait`，飞行时长取 `TravelSeconds`，与 `WithWaitBeforeHit` 共用逐击等待常量。
+  祥子普通模式两段各为 0.15、0.12 秒，快速模式各为 0.075、0.08 秒。瞬时模式跳过结算等待，两段动画各压到 0.05 秒，可能叠在同一轮结算中。
+- `BeforeAttackHit` 根据 `HitIndex` 选定快照中的单个敌人，应用伤害倍率，并在该目标的 `VfxSpawnPosition` 创建 `SurgeHitVfx`。
+  多目标的 `WithHitVfxNode` 早于目标收窄执行，会给每个存活敌人都创建命中幕。
+- `AfterAttackHit` 每击给予 3 点余音。资源溢出转换可能拉长下一击前的间隔。两幕均继承 `Node2D`，回波动画独立于资源结算。
 
-**接力而不是各打各的**：激荡是「依次」结算，第二击起波前**从上一个敌人身上弹出去**（声源 = 上一个
-敌人朝目标的一侧），并在蓄势段把上一击留在它身上的驻波条纹**抽走**（`Pickup`）。如果每击都从演奏者
-出波，视觉会读成「每一击都打了全体」，与伤害语义冲突。
+**轮廓与接力**
 
-**链路中途被打断：退回「重新击发」**。第 i 击的目标是快照里的第 i 个敌人，第 i-1 个敌人可能已被这串增幅伤害打死
-（`GetCreatureNode` **只查存活生物**，被击杀的节点会立刻进 `_removingCreatureNodes`，死亡动画期间虽然还在画面上但查不到）。
-此时没有活的承接者能把声音弹给下一个目标，这一击就退回**演奏者重新击发**：波从乐器重新出发、弦按全亮砸响、
-乐器上放一圈外扩环当记号，并且不放「抽走上一击残响」的抽条。判定与造型都走显式的 `relay` 状态
-（`Surge.PreviousLiveTarget` → `SurgeWaveVfx.Configure(..., relay, ...)`），不要用"节点查得到就接力"的隐式兜底，
-否则会拿接力档的暗弦去配一次重新起手，还在乐器上吸残响。真实链路演出里这是**确定会发生的分支**（击杀即触发），
-不是时序偶发；把尸体当声源（`GetCreatureNodeIncludingDying`）会让波从正在消散的敌人身上冒出来，读成 bug，故不采用。
+- 弧波的两端圆收，颜色从淡青高光渐变至蓝色内沿。弧波和音爆使用 `blend_mix`，每道波之间留出空隙，避免叠成一片白光。
+  `Packet` 沿传播方向旋转，按 `2^i` 展开成 1、2、4、8 道，绘制上限为 8 道。琴弦按 `i + 1` 累积，最多 8 根。
+- 首击从演奏者的 `VfxSpawnPosition + (114, -36)` 起手。速度线随离弦距离淡入，给脸部留空。
+  `Surge.PreviousLiveTarget` 只取仍存活的上一名敌人。接力起点沿目标方向偏移上一个命中框宽度的 30%，最多半程，避免近距离反向。
+  上一名敌人死亡时从琴键重新击发，沿用当前击次的道数。
+- 抵达时弧波收束至目标命中框的高度，半高限制在 68–120 px。音爆按来波方向和目标体型调整。
+  星芒向内收缩时，外侧的两段波纹错开并向外扩散，入射弧波从接触点向两端消退。末击的弧波穿出更远，音爆多停留 0.04 秒。
 
-**形状：首击是弧，接力是墙**。相邻两个敌人之间只有几十像素，球面波在这里会缩成一弯「月牙」；
-所以接力的波前用平面波（`flatness` 1.0，仅两端带一点 `bow`），首击保留球面弧（`flatness` 0.45）
-与震荡认亲。两种形状**分开求强度再交叉淡化**——直接对「纵深」做 mix 会得到一条闭合等值线，
-画面上是一个绕声源的椭圆环。
+**场景与各幕相对时间**
 
-**层与时长**（场景节点名即契约）
-
-| 幕 | 层 | 作用 | 起止 |
+| 场景 | 节点 | 动作 | 时间 |
 |---|---|---|---|
-| 传播 `surge_wave_vfx.tscn` | `Packet`（`surge_pressure_wave`） | 主体：蓄势收束 → 飞行展开成 `2^i` 道波前 | 0–0.44s（蓄势 + 飞行 + 拖尾） |
-| 传播 | `Chord/String0..7` + `Chord/Core` | 声源：`i+1` 根弦被砸响、横摆衰减 | 0–0.18s |
-| 传播 | `Pickup/Ring` + `Pickup/Stripes` | 上一击的残响被抽进离体的波（仅 i>0） | 0–蓄势结束 |
-| 命中 `surge_hit_vfx.tscn` | `Front`（`surge_impact_front`） | 主体：`2^i` 道波前压平到表面（唯一峰值） | 0–0.30s |
-| 命中 | `Fringe`（`oscillation_interference`） | 反射驻波：首击沿用震荡的粗条纹，接力改为细密纹理（避免与「层数」抢读） | 0.03–0.32s（末击 0.40s） |
-| 命中 | `Core`、`Shards/Shard0..11` | 接触热核、表面压裂的碎晶 | 0–0.12s、0.13–0.41s |
-| 命中 | `Notes/Note0..2` + `Trail` | 余音回波：3 颗玻璃球，与震荡同一套 shader | 0.17–0.48s |
-| 命中 | `Through`（`surge_impact_front`） | 末击：波前穿过目标出画（波不回头） | 0.17–0.48s |
-| 命中 | `Absorb/Ring` | 抵达收束，接环绕件聚集 | 0.44–0.58s |
+| `surge_wave_vfx` | `Chord`、`Chord/Core` | 琴弦拉紧、回弹，离弦时闪出暖色星芒 | 蓄势开始至离弦后 0.09 秒 |
+| `surge_wave_vfx` | `Packet` | 弧波展开、收束、向两端消退 | 蓄势期间显形，抵达后持续 0.13 秒，末击 0.21 秒 |
+| `surge_hit_vfx` | `Front` | 命中点的短星芒与两段波纹 | 0–0.14 秒，末击至 0.18 秒 |
+| `surge_hit_vfx` | `Shards/Shard0..11` | 碎晶从 4 片起，每击增加 2 片，末击额外 3 片，最多 12 片 | 0.025–0.255 秒 |
+| `surge_hit_vfx` | `Notes/Note0..2` 下的 `Orb` 与 `Trail` | 按本击余音量显示 0–3 颗回波球 | 从 0.17 秒起每隔 0.05 秒出发一颗，各飞行 0.26 秒 |
+| `surge_hit_vfx` | `Absorb/Ring` | 有余音时在演奏者身前收束 | 0.44–0.58 秒 |
 
-**素材来源**：不新增 PNG。`surge_pressure_wave` / `surge_impact_front` 两支 shader 新绘随仓库入库；
-`oscillation_interference` / `oscillation_echo_orb` / `oscillation_echo_trail` 直接复用（余音与驻波必须与
-震荡同族）；`blur_rain.png`、`dot.png` 为 BODY，`whiteRing.png`、`oscillation_shard.png` 为工程既有 LOCAL。
-两张场景随战斗预载（`BangDreamPreloadManager.CombatAssets`）。
+**素材与复放**
 
-**已知限制**：`FastMode = Instant`（玩家 UI 不提供，仅测试/非交互路径）下所有等待被跳过，三击会在同一帧结算，
-三套特效应按「瞬发叠击」预期；此时两段时长会压到 0.05s 尽量跟上。
+`surge_pressure_wave` 绘制琴弦和弧波，`surge_impact_front` 绘制音爆。回波复用 `oscillation_echo_orb` 和
+`oscillation_echo_trail`，亮度与尾长由激荡场景单独设置。两幕由 `BangDreamPreloadManager.CombatAssets` 预载。
+
+| 用途 | 资源与来源 | SHA-256 |
+|---|---|---|
+| 碎晶 | 工程 LOCAL，`images/vfx/oscillation/oscillation_shard.png`，2×2，Polaris 原件见 §12.3 | `cb03ad66b156a2f668137311529dc9fcc6ac782d1044dc2082a5d16bd72e9143` |
+| 收束环 | 工程 LOCAL，`images/vfx/whiteRing.png`，更早来源未记录 | `e1238122d25922a550cbb9a4360e5f09b0f516355eb582fa9e804a9e020fd0ab` |
+| 碎晶和收束环的加色材质 | 本体 BODY，`res://themes/canvas_item_material_additive_shared.tres` | 按本体 UID 引用 |
+
+运行 `python3 tools/vfx/studio.py preview surge` 复放[三目标预设](../BangDreamInSpire/Studio/surge.json)。
+预设在 0.20、0.65、1.10 秒起手，在 0.47、0.92、1.37 秒触发命中。舞台和实战共用 `RelayOrigin`、`FitTarget` 与起手偏移。
+模拟击杀后的重新击发时，传播和命中两幕的 `from` 都填 `player`，保留相应的 `index`。
 
 ### 12.5 卡牌专属特效：触键无影（无影落键 / 迟到灰影 / 单球回弦）
 
@@ -585,14 +572,14 @@ public sealed class MyMechanic : IBangDreamMechanic
 | B | `WipeLine`（ADD 横抹键线） | 从上往下扫过，扫到哪灰影消到哪（逐片按同一道锋面换算 wipe） | 0.17–0.222 |
 | B | `Sliver`（MIX 阻尼正弦） | 收尾：一小段低亮声纹 | 0.222–0.292 |
 | C `touch_key_shadowless_echo_vfx` | `Flight/Orb` + `Flight/Trail`（复用 `oscillation_echo_orb` / `_trail`） | **一颗**蓝球沿浅弧回弦，朝上弓以避开意图条 | 0–0.26 |
-| C | `Absorb/Ring`（本体 `whiteRing.png`，约 37px） | 收束环接 `NLingeredOrbitVfx` 的聚集 | 0.245–0.375 |
+| C | `Absorb/Ring`（工程 `whiteRing.png`，约 37px） | 收束环接 `NLingeredOrbitVfx` 的聚集 | 0.245–0.375 |
 
 **定尺**：B 按目标命中框缩放（设计基准 320×300、键组 240×128），宽度夹在目标宽的 78% 且不超过 280px；
 命中框窄于 140px 时省掉两枚短键，只留三枚长键。亮芯与抹键线按世界尺寸重算，避免小体型把亮芯缩成一条缝。
 
 **素材来源**：三支新 shader 随仓库入库——`touch_key_slice`（MIX 底形/键面 + 抹除）、`touch_key_core`（ADD 窄亮芯 /
 短亮边 / 抹键线，同一支靠旋转改朝向）、`touch_key_echo_sliver`（MIX 声纹）。C 直接复用核心既有的回波球与拖尾 shader，
-收束环引用本体 `res://BangDreamInSpire/images/vfx/whiteRing.png`（BODY），施法幕触点的柔光引用本体
+收束环复用工程 `res://BangDreamInSpire/images/vfx/whiteRing.png`（LOCAL），施法幕触点的柔光引用本体
 `res://images/vfx/dot.png`（BODY，与震荡的接触热核同一张）。不新增 PNG、无 Polaris 导出。
 
 **已知限制**：

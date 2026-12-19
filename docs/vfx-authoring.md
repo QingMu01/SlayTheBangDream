@@ -218,10 +218,9 @@ GODOT=$(dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:God
 要只给本次真正被命中的目标，就在 `IAttackHitHookListener.BeforeAttackHit` 里按 `context.HitIndex` 自己
 `target.GetVfxContainer().AddChildSafely(vfx)`——时序与 `WithHitVfxNode` 相同（都在伤害结算那一刻）。
 
-**十四、攻击牌的 `WithWaitBeforeHit` 之前还有一段"攻击动画等待"。** 每次命中都会 `await
-TriggerAnim("Attack")`（普通模式等于角色 `AttackAnimDelay`，本项目 0.15s），它发生在逐击等待**之前**；
-"攻击者 VFX 创建 → 命中毒钩子"的真实间隔 = 动画等待 + 逐击等待。想让波前抵达与伤害同一帧，
-`TravelSeconds` 必须按这两段之和算（见 `SurgeWaveVfx.AttackAnimWait`），只对逐击等待会提前 0.15s 到达。
+**十四、攻击牌的波前抵达时间要计入攻击动画等待。** 每击从创建攻击者特效到触发 `BeforeAttackHit`，
+包括 `TriggerAnim("Attack")` 和 `WithWaitBeforeHit` 两段等待。以激荡为例，`SurgeWaveVfx.AttackAnimWait`
+决定蓄势时间，`TravelSeconds` 只决定离弦后的飞行时间。祥子普通模式下两段相加为 0.15 + 0.12 = 0.27 秒。
 
 **十五、自定义 canvas_item shader 里覆写 `COLOR` 会让 `modulate` 失效。** 2D 片元里 `COLOR` 的初值已经含
 「顶点色 × `modulate` × 纹理色」，直接 `COLOR = vec4(...)` 会把它整条覆盖掉：之后写
@@ -253,3 +252,8 @@ TriggerAnim("Attack")`（普通模式等于角色 `AttackAnimDelay`，本项目 
 `instance uniform` + `SetInstanceShaderParameter` 逐实例写。前者适合「每实例一次」的常量（画布尺寸、半径），
 后者适合逐帧变化的量（进度、亮度）。
 
+
+**二十一、把世界坐标转换到特效节点的局部空间。** 当舞台事件设置了 `scale` 或后景图层跟随镜头缩放时，
+直接把两个世界点之差写入子节点的 `Position` 会再次缩放这段距离。参考激荡的传播和回波，配置时保存世界落点，
+入树并设置根节点的 `GlobalPosition` 后，在 `Replay()` 中通过 `ToLocal` 求出子节点的终点。
+验收时改变图层缩放，核对波前、命中点和余音回收位置。
