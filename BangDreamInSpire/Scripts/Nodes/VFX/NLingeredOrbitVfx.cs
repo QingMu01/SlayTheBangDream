@@ -931,7 +931,11 @@ public sealed partial class NLingeredOrbitVfx : Node2D
         }
 
         var bounds = _creature.Visuals.GetNodeOrNull<Control>("%Bounds");
-        var boundsSize = bounds?.Size ?? _creature.Hitbox.Size;
+        FitTarget(bounds?.Size ?? _creature.Hitbox.Size);
+    }
+
+    internal void FitTarget(Vector2 boundsSize)
+    {
         if (boundsSize.X <= 0f || boundsSize.Y <= 0f)
         {
             return;

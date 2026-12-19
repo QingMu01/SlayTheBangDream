@@ -2,7 +2,7 @@
 #
 # record.sh —— 录帧核对：把特效场景渲染成 PNG 序列并合成 mp4 / gif。
 #
-# 调观感的唯一可靠手段。--headless 只能验「有没有报错」，验不了「看起来对不对」。
+# 录制单场景或 VFX Studio 舞台，供原速观看和逐帧核对。
 # 本脚本刻意【不】使用 --headless：headless 无渲染，录不到画面。
 #
 # 用法：
@@ -16,7 +16,8 @@
 #   -o, --out     输出 mp4 路径，默认 .scratch/vfx/out/<场景名>.mp4
 #   -c, --crop    ffmpeg crop 参数，如 "760:760:580:160"
 #       --gif     额外合成 gif
-#       --godot   Godot 可执行文件路径；默认读 Directory.Build.props 的 <GodotExe>
+#       --godot   Godot 可执行文件路径，默认通过 MSBuild 解析
+#       --        将后续参数作为 Godot 场景参数传入
 #       --encoder 视频编码器；默认按 libx264 → libopenh264 → mpeg4 挑第一个可用的
 #
 set -euo pipefail
@@ -27,8 +28,9 @@ FPS=60
 OUT=""
 CROP=""
 GIF=0
-GODOT=""
+GODOT="${GODOT:-}"
 ENCODER=""
+SCENE_ARGS=()
 
 while (($#)); do
     case "$1" in
@@ -37,6 +39,7 @@ while (($#)); do
         -f|--fps)    FPS="${2:?}"; shift 2 ;;
         -o|--out)    OUT="${2:?}"; shift 2 ;;
         -c|--crop)   CROP="${2:?}"; shift 2 ;;
+        --) shift; SCENE_ARGS=("--" "$@"); break ;;
         --gif)       GIF=1; shift ;;
         --godot)     GODOT="${2:?}"; shift 2 ;;
         --encoder)   ENCODER="${2:?}"; shift 2 ;;
@@ -52,22 +55,19 @@ REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 PROJECT_DIR="$REPO/BangDreamInSpire"
 [[ -d "$PROJECT_DIR" ]] || die "找不到工程目录：$PROJECT_DIR"
 
-# Godot 路径：--godot > $GODOT 环境变量 > Directory.Build.props 的 <GodotExe> > PATH
-if [[ -z "$GODOT" ]]; then
-    GODOT="${GODOT:-}"
-fi
-if [[ -z "$GODOT" && -f "$REPO/Directory.Build.props" ]]; then
-    GODOT="$(sed -n 's:.*<GodotExe>\(.*\)</GodotExe>.*:\1:p' "$REPO/Directory.Build.props" | head -n1)"
+# 带条件的 GodotExe 和本机覆盖需要由 MSBuild 求值。
+if [[ -z "$GODOT" ]] && command -v dotnet >/dev/null 2>&1; then
+    GODOT="$(dotnet msbuild "$PROJECT_DIR/BangDreamInSpire.csproj" -getProperty:GodotExe)" || GODOT=""
 fi
 if [[ -z "$GODOT" ]]; then
-    GODOT="$(command -v godot || true)"
+    GODOT="${GODOT_EXE:-$(command -v godot || true)}"
 fi
-[[ -n "$GODOT" && -x "$GODOT" ]] || die "找不到 Godot（用 --godot 指定，或在 Directory.Build.props 配 <GodotExe>）"
+[[ -n "$GODOT" && -x "$GODOT" ]] || die "找不到 Godot，请用 --godot 指定或检查项目的 GodotExe"
 
 SLUG="$(basename "$SCENE" .tscn)"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-REC="$REPO/.scratch/vfx/rec/$SLUG-$STAMP"
-mkdir -p "$REC"
+mkdir -p "$REPO/.scratch/vfx/rec"
+REC="$(mktemp -d "$REPO/.scratch/vfx/rec/$SLUG-$STAMP-XXXXXX")"
 
 echo "[record] 工程   $PROJECT_DIR"
 echo "[record] 场景   $SCENE"
@@ -84,13 +84,26 @@ set +e
     --fixed-fps "$FPS" \
     --quit-after "$FRAMES" \
     --log-file "$REC/godot.log" \
-    "$SCENE"
+    "$SCENE" "${SCENE_ARGS[@]}"
 GODOT_EXIT=$?
 set -e
 
 FRAME_COUNT=$(find "$REC" -maxdepth 1 -name 'frame*.png' | wc -l)
 echo "[record] Godot 退出码 $GODOT_EXIT，产出 $FRAME_COUNT 帧"
 
+if [[ "$SCENE" == "res://Studio/vfx_studio.tscn" ]]; then
+    if ((GODOT_EXIT != 0 || FRAME_COUNT != FRAMES)) || ! grep -Fq '[studio] ready' "$REC/godot.log"; then
+        die "舞台未就绪或帧数不足，详见 $REC/godot.log"
+    fi
+    # 窗口停止绘制时 Movie Maker 可能用末帧填满输出目录。
+    RENDERED=$(awk '/^[0-9]+ frames at [0-9]+ FPS/ { print $1 }' "$REC/godot.log")
+    if [[ -n "$RENDERED" && "$RENDERED" != "$FRAMES" ]]; then
+        die "引擎实际绘制了 $RENDERED/$FRAMES 帧，请保持录制窗口可见并重试"
+    fi
+    if awk '/ERROR:/ && !/Error opening file .res:\/\/icon\.svg./ { failed=1 } END { exit !failed }' "$REC/godot.log"; then
+        die "舞台渲染出错，详见 $REC/godot.log"
+    fi
+fi
 if ((FRAME_COUNT == 0)); then
     echo "[record] 没有产出任何帧。检查 $REC/godot.log" >&2
     [[ -f "$REC/godot.log" ]] && tail -n 40 "$REC/godot.log" >&2 || true
@@ -143,6 +156,9 @@ if ((GIF)); then
     echo "[record] gif    $GIF_PATH"
 fi
 
+if [[ "$SCENE" == "res://Studio/vfx_studio.tscn" ]]; then
+    exit 0
+fi
 echo ""
 echo "[record] 下一步：抽帧目视 + 机器校验"
 echo "  python .agents/skills/vfx-authoring/scripts/verify_frames.py \"$REC\" --fps $FPS"

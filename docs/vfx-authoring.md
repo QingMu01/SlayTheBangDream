@@ -1,13 +1,13 @@
 # 特效开发指南
 
-本文规定特效实现与验证。创作流程见 [vfx-authoring skill](../.agents/skills/vfx-authoring/SKILL.md)；预览原理见 [特效预览机制](vfx-preview-mechanism.md)；代码注释遵循 [注释规范](comment-authoring.md)。
+从[创作工作流](../.agents/skills/vfx-authoring/SKILL.md)进入，按 [VFX Studio 手册](vfx-studio.md) 调整画面并录制。引擎行为见[预览机制](vfx-preview-mechanism.md)，代码注释遵循[注释规范](comment-authoring.md)。
 
 ## 0. 质量要求
 
 1. 先确定主体运动、峰值与收尾，再选素材。
 2. 角色意象应进入形状、运动或节奏，不能只换主题色。
 3. 删除不服务主体、节奏或角色意象的装饰层。
-4. 最终观感以真实战斗原速录像为准；单场景、静态合成与抽帧只用于辅助和诊断。
+4. 在 VFX Studio 用同一布局比较原速录像，最终观感以真实战斗原速录像为准。
 
 ## 1. 三条铁律（改错会破坏游戏内表现）
 
@@ -55,7 +55,6 @@ tween.TweenMethod(Callable.From<float>(ApplyState), 0f, 1f, LifeTime);
 `NBangDreamFlyingVfx` 不是「特效基类」，而是**玩法接缝**：它提供 `VfxSpawned / BeforeHit / HitTriggered / AfterHit / VfxFinished` 五个生命周期信号，供 `BangDreamVfxManager.SubmitVfx()` 转成可 `await` 的 Task，从而让**命中时机驱动伤害结算**。它的代价是：
 
 - 节点被当作飞行道具管理，需要 `SetPath` 之类的外部注入，位置不能自己定；
-- `_Ready` 里有基类逻辑，子类必须 `base._Ready()`，与「`_Ready` 不写视觉状态」的预览约定叠加后容易出错；
 - 自毁走 `EmitFinishSignal()` 而非 `QueueFreeSafely()`，混用会静默不销毁。
 
 判定标准：
@@ -83,127 +82,77 @@ tween.TweenMethod(Callable.From<float>(ApplyState), 0f, 1f, LifeTime);
 5. 播放结束的回调按 `ShouldSelfFree(this)` 决定自毁还是 `LoopPreview` 下重播。继承 `Node2D` 时自毁写 `this.QueueFreeSafely()`；继承 `NBangDreamFlyingVfx` 时写 `EmitFinishSignal()`。
 6. 需要外部数据的（战斗状态、角色色）改为向 `VfxPreviewSupport` 提问。
 7. 加 `[Export] Play` 与 `[Export] bool LoopPreview = true`；可调参数加 `[Export]`，setter 里用 `IsPreviewRun(this)` 判定后才重播（编辑器里不重播）。
-8. 需要外部路径/目标的（如飞行类）用 `[Export]` 提供预览缺省值，并靠「外部未注入」判定预览态。
+8. 需要外部路径/目标的（如飞行类）用 `[Export]` 提供预览缺省值，在 `IsPreviewRun(this)` 成立且尚未注入时使用。Studio 由事件传入定位点和参数。
 9. 由**外部管理器驱动**的特效（如 `NLingeredOrbitVfx` 由 `LingeredOrbitManager` 驱动）要特别小心：自播判断必须用 `IsPreviewRun(this)` 而非 `AutoPlayOnReady`，否则游戏内会凭空多出一份自驱动实例。同理，任何「外部未注入时的兜底行为」都要加 `IsPreviewRun` 守卫。
-10. 预览默认摆放见《特效预览机制》§3。
+10. F6 默认摆放见[预览机制](vfx-preview-mechanism.md)第 3 节。Studio 的 `from`、`target`、`layer` 和事件配置见[操作手册](vfx-studio.md)第 3 节。
 11. 素材来源见 §4。
 12. **调观感必须录成视频并原速观看**（§3.1），按问题抽帧定位；不要只靠 `--headless` 或静态帧就认为完成。
 
-### 3.1 录像核对（技术诊断 + 实战验收）
+### 3.1 录像与观感验收
 
-无头运行不能替代目视验收。录像分两类，职责不能互相替代：
+以相同的站位、背景、播放速度和时长录制前后两版。先看完整原速画面，再定位最需要调整的一处。用户只给整体评价时按[四档反馈](../.agents/skills/vfx-authoring/references/creative-direction.md#8-将反馈转成可验证假设)自行判断下一次改动。
 
-- **单场景技术录像**：用下面的命令核对素材形状、层生命周期、伪影与精确时刻；裁切、慢放和机器帧校验都属于诊断工具。
-- **真实战斗原速录像**：观感的最终验收。按实际尺寸连同角色、敌人、背景与 UI 观看；连打、群攻或常驻效果还要覆盖预期的重叠/持续情况。尚未接入或拿不到实战录像时，必须明确「实战观感未验收」，不能宣布完整通过。
-
-先原速完整观看，再按问题抽帧；不要反过来用漂亮单帧证明节奏与冲击力。下方命令只负责第一类：
-
-```bash
-# Godot 可执行文件取自 Directory.Build.props 的 <GodotExe>（单属性查询直接打印值）
-GODOT=$(dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:GodotExe)
-
-# 录成 PNG 序列（注意：--write-movie 与 --headless 不能同时用，headless 无渲染录不到画面）
-"$GODOT" \
-  --path BangDreamInSpire \
-  --write-movie "$PWD/.scratch/vfx/rec/frame.png" \
-  --fixed-fps 60 --quit-after 90 \
-  "res://BangDreamInSpire/scenes/vfx/<场景>.tscn"
-
-# 合成 mp4 交付（record.sh 会自动挑可用编码器；手工合成时 Fedora 等发行版需换 libopenh264）
-ffmpeg -y -loglevel error -framerate 60 \
-  -i "$PWD/.scratch/vfx/rec/frame%08d.png" \
-  -c:v libx264 -pix_fmt yuv420p -crf 18 "$PWD/.scratch/vfx/<场景>_v2.mp4"
-```
-
-要点：
-
-- `--fixed-fps 60` 让帧号与时间严格对应（`t = frame/60`），便于定位「第几秒出问题」；`--quit-after` 控制录制区间。
-- 产物是 1920×1080 全屏，定位局部伪影时可**裁中心区域**：
-  `ffmpeg -i frame00000030.png -vf "crop=760:760:580:160" crop/c30.png`
-  裁切只用于诊断，不能代替实际尺寸与完整战斗画面的观感判断。
-- 判断「某元素是否按时消失」时，**裁切目视比采样亮度更可靠**——中心区域往往同时有粒子/闪光，亮度采样会被污染。
-- 本项目未设置清屏色，背景是 Godot 默认灰（约 76/255）；判断元素消失时不要按黑底预期。
-- **预览态会循环重播**（`ShouldSelfFree` 为 false、`LoopPreview` 为 true）。要核对单次播放，就把 `--quit-after` 控制在一个循环内。
-- 录制输出目录建议放 `.scratch/vfx/`，不要污染仓库。受限环境若崩溃在 Godot 用户目录/日志写入，加 `--log-file <工作区内路径>`，或把 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME` 指到可写目录。
-
-> 录制与校验已封装成脚本，优先用它们而不是手敲命令：
-> `.agents/skills/vfx-authoring/scripts/record.sh`（录制 + 合成 mp4/gif）、
-> `verify_frames.py`（帧序列机器校验，背景自适应）。
-
-## 4. 素材接入（资产库导出 + 本体归属校验）
-
-素材应服务已经成立的动态草样，可来自资产库、工程已有资源、本体、程序化形状/shader 或新绘；资产库不是设计起点，也不是唯一来源。**使用 Polaris MCP 从资产库取素材时**（库在 MCP 服务侧，本仓库不硬编码它的路径），流程：
-
-1. `search_assets` 定位候选。除 `tags: ["VFX"]` / 关键词 / `kinds` 外，**优先用结构化过滤**（SQL 级，`total` 即真实命中数）：`alpha`、`fill_ratio`、`glow_range`、`edge_softness`、`dark_outline`、`layout`、`colors` + `color_min_ratio`、`sub_types`；图集语义、纹理类型与带字排除可用 AI 元数据硬过滤 `atlas_mode` / `texture_kind` / `text_presence`（stale 元数据不参与过滤与检索，搜不到不等于库里没有）。首轮定位用 `detail: "minimal"` 省 token，再用 `render_contact_sheet` 拼图确认形态；也可用 `preview: "contact_sheet"` 在检索响应里直接带出本页联络表，并把返回的 `candidate_set_id` 交给后续联络表 / 详情 / 导出，避免手抄 uuid 串批。主体级选材（`role` / `mode` / `facets` / `dimensions` / `target_px` / `tint` / `blend` / `unknown_features`）的受控取值先读 `get_selection_spec`，**不要凭记忆猜**；重点看 `risks` 与 `required_review`。
-2. `get_asset_group_preview` 读取图集的切分参数（行列数、单帧尺寸）——**这是设置 `hframes`/`vframes` 的唯一依据**，不要目测。
-3. `export_assets` 导出到仓库内但不入库的 `.scratch/vfx/`，**不要在资产库内改名**。每个资产的导出子目录会附 `_provenance.json`（uuid / 名称 / 标签 / 描述 / 逐文件 hash），这是溯源依据。
-4. **复制前先做本体归属校验**（见 §4.1）：`BODY` 直接引用本体 uid，`REVIEW` 先人工判定，只有 `LOCAL` 才继续复制。
-5. 将 `LOCAL` 素材复制进 `BangDreamInSpire/BangDreamInSpire/images/vfx/<特效名>/`，并重命名为语义化文件名（`music_slash_main.png` 而非 `fx_301403_tex_002.png`）。
-6. 运行 `--headless --import` 让引擎生成 `.import` 与 uid，**不要手写 uid**。手写的 uid 不保证合法，且可能与全库冲突。
-7. 场景里引用资源用**引擎生成的 uid**（从 `.import` 的 `uid=` 行读），`path=` 同时保留作可读性兜底。
-
-`.import` 文件必须与 PNG 留在同一目录，否则场景引用会失效。
-
-### 4.1 本体归属校验（复制素材前必做）
-
-**从资产库导出的素材，先判定它是不是本体资源**——是则直接引用本体，不是才复制进工程：
+| 画面 | 需要核对的内容 |
+|---|---|
+| VFX Studio | 玩家与敌人、前后层、命中时刻、意图与手牌遮挡，连打与多目标效果的同屏压力 |
+| F6 单场景 | 局部形状、素材边缘、节点生命周期、发光残留与瞬时伪影 |
+| 真实战斗 | 在对应玩法中确认触发、目标、结算、实际镜头与 UI，按原速核对主体、峰值和收尾 |
 
 ```bash
-python .agents/skills/vfx-authoring/scripts/check_asset_origin.py <导出目录>
+python3 tools/vfx/studio.py record standard surge
+bash .agents/skills/vfx-authoring/scripts/record.sh -s res://BangDreamInSpire/scenes/vfx/music_crystal_hit_vfx.tscn -n 45
 ```
 
-判定分三级（脚本实现，不靠文件名或肉眼）：
+录像和 PNG 序列位于 `.scratch/vfx/` 下的独立目录。固定帧率下，帧序号除以帧率可定位录像时间。单场景可用 `stage.sh` 做裁切对照，`verify_frames.py` 排查冻结和残留。灰底通常约为 76/255。舞台有动态角色与整屏底图，核对单层可在同一预设使用 `--hide-node` 或事件内的 `hide`。尚缺实战录像时明确写「实战观感未验收」。
 
-| 结论 | 含义 | 处理 |
+## 4. 素材接入与归属
+
+### 4.1 选材与留存
+
+根据主体动作、尺寸和节奏选择本体、工程、程序化或外部候选。需要库存素材时优先查询 Shiori，Polaris 用于迁移和旧素材恢复。生图服务可按需要补充独立素材。各来源的工具、字段、离线回退与帧表示例见[素材工作区约定](../.agents/skills/vfx-authoring/references/asset-selection.md)。
+
+候选放入 `.scratch/vfx/<effect>/assets/<candidate>/`，保存原件、来源凭据和必要的 `asset.json`。图集用已确认的帧表切分，按所选序列保留空帧、重复、停留、轴心与循环。静态缩略图辅助判断形态，Studio 使用本地原件检查运动和遮挡。
+
+### 4.2 复制前核对本体归属
+
+```bash
+python3 .agents/skills/vfx-authoring/scripts/check_asset_origin.py .scratch/vfx/burst/assets/a/
+```
+
+本体根优先使用同步到 `BangDreamInSpire/images` 的文件，或通过 `--body-root` 指向对应版本的解包源。检查拟采用的原图与处理后文件。
+
+| 脚本判定 | 依据 | 处理 |
 |---|---|---|
-| `BODY <res://…> uid=…` | 逐字节 md5 命中，或**尺寸 + RGBA 像素**都相同（库内是本体图但被重新编码过） | **不复制**；场景里直接写输出的本体 `uid` + `path` |
-| `LOCAL` | 本体里没有对应图 | 按上面第 5–7 步复制、导入并引用 uid |
-| `REVIEW` | 与本体某张图**同尺寸且感知哈希接近**（疑似在本体图上改绘） | 人工判定后，按上两条之一处理 |
+| BODY | 文件字节命中，或尺寸与解码后的 RGBA 完全相同 | 直接引用本体 UID 与 `res://` 路径，省去本地副本 |
+| LOCAL | 未找到本体匹配 | 按用途命名，如 `music_slash_main.png`，复制到 `BangDreamInSpire/BangDreamInSpire/images/vfx/<特效名>/` |
+| REVIEW | 尺寸相同且感知哈希接近 | 核实原件与处理历史，判明归属后再按对应路径处理 |
 
-- 本体根缺省为 `BangDreamInSpire/images`（编辑器同步目录，其 `.import` 里的 uid 就是本体 uid）；也可 `--body-root ../sts2unpack/<版本>` 指向解包源。
-- 引用本体要求编辑器工程里已同步本体资源：新克隆先跑 `tools/sync-sts2-assets.sh`。
-- **特效目录不产出 `README.md` / `SOURCES.md`**；来源凭据（库内 uuid/名称、语义名、用途、校验判定）写进 `.scratch/vfx/plans/<slug>.md`。计划稿是**过程文件**（不入库、随时可清）：实现后把实际触发点、最终层级、素材 uuid 与 BODY·LOCAL 判定回写 `docs/mechanic-authoring.md` 对应机制章节；这里记录最终实现，不要求恢复草样阶段的层表。
+运行 Godot `--headless --import` 生成导入文件和 UID。资源引用保留引擎生成的 UID 与路径，图片和 `.import` 在本机同目录保存，遵循仓库美术资产忽略规则。正式场景只依赖本体或模组内资源。外部服务与临时目录仅用于创作。
 
-### 4.2 选材与取证的实操规则
+### 4.3 正式素材记录
 
-- **判断透明与边缘以 `features` 的数字为准，形态用图看。** `get_asset` / `get_assets` 的 `features` 读「透明 86%」这类数字最可靠；`render_contact_sheet` / `render_asset_preview` 看形态与边缘。早期 `render_asset_preview` 丢 alpha 的问题已修复，但**数字仍比肉眼可靠**。
-- **库里的描述可能是错的，选材必须目视确认。** 同一批导入的资产可能被套统一模板，而特征校验只能比对主色/辉光，查不出「是光环还是音符」这类形状误标。选中素材后一定用 `render_contact_sheet` 看一眼实际形态；怀疑批量误标时用 `list_import_batches` 按导入时间聚类，再逐格比对。
-- **溯源靠 `_provenance.json`。** 导出时已记录 uuid / 名称 / 标签 / 导出时间 / 网格参数 / 逐文件 hash，素材在项目里被重命名后仍可反查；把 uuid / 名称写进计划文件即可。
-- **黑底素材的主体框按 v4 口径读。** 核心会检测**贴边均匀背景**（`border_uniform`）：识别到黑底时主体框是**剔除背景后的内容框**，可直接据此定缩放；只有「未识别到背景、整幅即主体」（掩码方法 `full_frame`）时才等于满幅。**不要再一律自己算亮度包围盒**。口径与交叉校验见 `.agents/skills/vfx-authoring/references/selection-contract.md`。
-- **`export_assets` 会自动创建目标目录，但同名不覆盖**：已存在同名文件/文件夹的资产会报错，其余继续。重导出前先清掉旧目录，否则拿到的可能是上一次的产物。
+草样和试选记录写入 `.scratch/vfx/plans/<slug>.md`。正式采用后，将清单写入 [机制文档](mechanic-authoring.md) 对应章节，连同触发点、层结构和用途一起保留。记录实际可取得的来源身份、版本或生成参数、源文件和最终文件 SHA-256、处理步骤、归属结论与正式路径。本体引用记录 UID 与路径，程序化实现记录代码位置和参数。保留历史素材的原始凭据，缺失信息注明未知。特效目录禁止生成 `README.md` 和 `SOURCES.md`。
 
 ## 5. 验证与常见坑
 
 ```bash
-# 从 Directory.Build.props 读 Godot 与本体数据目录（单属性查询直接打印值）
-GODOT=$(dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:GodotExe)
-STS2_DATA=$(dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:Sts2DataDir)
-
-# 编译（改完脚本先过这一步）；部署到仓库内 bin/BuildDeploy，避免写 Steam 安装目录
-dotnet build BangDreamInSpire/BangDreamInSpire.csproj -c Debug \
-  -p:Sts2Dir="$PWD/bin/BuildDeploy" -p:Sts2DataDir="$STS2_DATA"
-
-# 无头运行单个特效场景，检查脚本异常（F6 等价）
-"$GODOT" --headless \
-  --path BangDreamInSpire --quit-after 120 "res://BangDreamInSpire/scenes/vfx/<场景>.tscn"
-
-# 无头加载编辑器，检查场景/资源导入错误
-"$GODOT" --headless --editor \
-  --path BangDreamInSpire --quit-after 150
+python3 tools/vfx/studio.py check standard surge
+python3 tools/check-resource-uids.py
 ```
 
-以上两条 Godot 命令加 `| grep -iE "error|script error|failed"`，**无输出即通过**。`--headless --editor` 不会把新场景的 uid 回写进 `.tscn`；没有引擎生成的场景 uid 时保留 path 引用，由编辑器保存生成后再记录，不能手写或猜测 uid。
+仅诊断单场景或刷新项目资源时使用 Godot 工程入口。
 
-脚本与 shader 写完后先按 [注释规范](comment-authoring.md) 第 4 节清一遍：时间线、层的作用与设计理由写进本文或 `docs/mechanic-authoring.md`，代码里只留一句摘要、时序耦合与踩坑结论。
+```bash
+GODOT=$(dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:GodotExe)
+"$GODOT" --headless --path BangDreamInSpire --import
+"$GODOT" --headless --path BangDreamInSpire --fixed-fps 60 --quit-after 120 res://BangDreamInSpire/scenes/vfx/music_crystal_hit_vfx.tscn
+```
 
-无头检查通过后，仍须按 §3.1 录制并原速观看。单场景录像负责技术诊断，真实战斗录像负责最终观感；没有真实战斗录像时，不得把「能运行」或「单场景好看」写成「实战已验收」。
+检查退出码和引擎日志。场景 UID 由编辑器保存时生成，暂缺时保留路径引用。提交前按[注释规范](comment-authoring.md)第 4 节自查。脚本加载、UID 与时间轴通过后，按第 3.1 节核对画面。
 
-已知的非问题（实测确认，不要误当新缺陷）：
-
-- **`Error loading GDExtension configuration file: 'res://addons/fmod/fmod.gdextension'`（sentry 同）**——`.godot/extension_list.cfg` 里残留了指向已不存在的 addons 的旧条目。删掉那两行即可（该文件是可再生缓存）；工程的 `addons/` 下只有 `mega_text`。
-- **`ObjectDB instances leaked at exit`** —— 继承 `NBangDreamFlyingVfx` 的场景都会出现 1 条（对照 `flying_music_note_default.tscn` 同样有）。这是基类场景的固有现象，不是新特效引入的缺陷；继承 `Node2D` 的场景不会出现。
-- **`Sentry GDExtension not loaded`** —— 无头运行与录帧时的常规提示，与特效无关。
-- **`ERROR: Error opening file 'res://icon.svg'`** —— `project.godot` 的 `config/icon` 指向了仓库里不存在的 `icon.svg`（既有问题，与特效无关）。要根治就补一个图标文件或删掉该配置行。
+- 出现 GDExtension 加载错误时，检查 `.godot/extension_list.cfg` 里的插件路径与实际文件。Spine 扩展会影响角色显示。独立启动时可能出现 Sentry 未加载提示。
+- 出现 `ObjectDB instances leaked at exit` 时，使用 `--verbose` 检查实例和重播次数。舞台里的飞行特效在退出树时释放独立的命中上下文。
+- 核心工程的 `config/icon` 指向 `res://icon.svg`，部分工作区缺此文件。录制脚本对这一条启动日志做了兼容，其他引擎错误会中断舞台录制。
 
 场景文件头 `load_steps` 需与实际资源数一致（`ext_resource` + `sub_resource` + 1）。写错不会导致加载失败，但会让引擎重新计算并可能覆盖你的手改。
 
@@ -244,8 +193,9 @@ dotnet build BangDreamInSpire/BangDreamInSpire.csproj -c Debug \
 **九、`Control` 的旋转轴是 `pivot_offset`，不是中心。** 用 `ColorRect` 当 shader 画布时，按默认
 `pivot_offset = 0` 直接写 `Rotation`，整块画布会绕**左上角**转——转 180° 就把画布搬到另一个象限，
 里面的波带于是「飘在半空」。症状极具欺骗性：单看该层像是位置错了，其实是画布被搬走了。
-凡是会旋转的 `ColorRect`，摆位时都要 `Position = -size * 0.5`、`Size = size`、`PivotOffset = size * 0.5`
-三件一起写（见 `OscillationHitVfx.ConfigureQuad`）。录帧定位时按「上方是否有游离亮块」逐帧扫一遍
+绕中心旋转的画布将 `Position` 设为 `-size * 0.5`，`Size` 设为 `size`，`PivotOffset` 设为 `size * 0.5`，
+见 `SoundWaveEcho.ConfigureQuad`。连接多个目标时，每段应绕起点旋转，见 `SoundWaveRibbon.Configure`。
+录帧定位时按「上方是否有游离亮块」逐帧扫一遍
 上半屏，比盯着成片找更快。
 
 **十、羽化要逐层检查，新加的那一层最容易漏。** 用 `ColorRect` + shader 分层堆特效时，每一层的四条画布边
@@ -269,16 +219,15 @@ dotnet build BangDreamInSpire/BangDreamInSpire.csproj -c Debug \
 要只给本次真正被命中的目标，就在 `IAttackHitHookListener.BeforeAttackHit` 里按 `context.HitIndex` 自己
 `target.GetVfxContainer().AddChildSafely(vfx)`——时序与 `WithHitVfxNode` 相同（都在伤害结算那一刻）。
 
-**十四、攻击牌的 `WithWaitBeforeHit` 之前还有一段"攻击动画等待"。** 每次命中都会 `await
-TriggerAnim("Attack")`（普通模式等于角色 `AttackAnimDelay`，本项目 0.15s），它发生在逐击等待**之前**；
-"攻击者 VFX 创建 → 命中毒钩子"的真实间隔 = 动画等待 + 逐击等待。想让波前抵达与伤害同一帧，
-`TravelSeconds` 必须按这两段之和算（见 `SurgeWaveVfx.AttackAnimWait`），只对逐击等待会提前 0.15s 到达。
+**十四、攻击牌的波前抵达时间要计入攻击动画等待。** 每击从创建攻击者特效到触发 `BeforeAttackHit`，
+包括 `TriggerAnim("Attack")` 和 `WithWaitBeforeHit` 两段等待。以激荡为例，`SurgeWaveVfx.AttackAnimWait`
+决定蓄势时间，`TravelSeconds` 只决定离弦后的飞行时间。祥子普通模式下两段相加为 0.15 + 0.12 = 0.27 秒。
 
 **十五、自定义 canvas_item shader 里覆写 `COLOR` 会让 `modulate` 失效。** 2D 片元里 `COLOR` 的初值已经含
 「顶点色 × `modulate` × 纹理色」，直接 `COLOR = vec4(...)` 会把它整条覆盖掉：之后写
 `node.Modulate = new Color(1,1,1,alpha)` 看起来**完全没生效**（不报错、不警告；症状是「淡入淡出突然跳变」或
 「节点该消失了还挂在画面上」）。需要 alpha 时在 shader 里加 `instance uniform float alpha`，脚本用
-`SetInstanceShaderParameter("alpha", ...)` 驱动（参考 `touch_key_slice.gdshader`；震荡各层用 `intensity` 是同一套做法）。
+`SetInstanceShaderParameter("alpha", ...)` 驱动。可参考 `touch_key_slice.gdshader`，以及 `SoundWaveEcho` 驱动球体的 `intensity` 和尾迹的 `strength`。
 只有不覆写 `COLOR` 的层——例如带 `CanvasItemMaterial` 的 `Sprite2D`——才继续用 `modulate`。
 
 **十六、程序化多边形在参数两端会退化成零面积，`DrawColoredPolygon` 直接不画。** 用采样多边形画
@@ -304,3 +253,8 @@ TriggerAnim("Attack")`（普通模式等于角色 `AttackAnimDelay`，本项目 
 `instance uniform` + `SetInstanceShaderParameter` 逐实例写。前者适合「每实例一次」的常量（画布尺寸、半径），
 后者适合逐帧变化的量（进度、亮度）。
 
+
+**二十一、把世界坐标转换到特效节点的局部空间。** 当舞台事件设置了 `scale` 或后景图层跟随镜头缩放时，
+直接把两个世界点之差写入子节点的 `Position` 会再次缩放这段距离。参考激荡的传播和回波，配置时保存世界落点，
+入树并设置根节点的 `GlobalPosition` 后，在 `Replay()` 中通过 `ToLocal` 求出子节点的终点。
+验收时改变图层缩放，核对波前、命中点和余音回收位置。

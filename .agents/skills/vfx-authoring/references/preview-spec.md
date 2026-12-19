@@ -19,10 +19,7 @@
 ```
 
 路径相对**运行命令的工作目录**。`display` 为整块画布最长边的显示像素，非主体包围框尺寸。
-`role` 为 `burst`/`glow`/`flash`/`ring`/`smoke`/`spark`/`trail`/`debris`
-（与 Polaris 核心 8 个角色一致；旧的 `atlas` 已弃用，仍可传入但会告警并按 `spark` 判据继续）。
-角色集合与共用阈值的权威来源是 `get_selection_spec`；与库内特征的口径对照见
-[selection-contract.md](selection-contract.md)。
+`role` 为 `burst`/`glow`/`flash`/`ring`/`smoke`/`spark`/`trail`/`debris`。旧的 `atlas` 仍可传入，会告警并按 `spark` 判据继续。脚本从本地原图独立计算。仅在需要与 Polaris 的库内特征交叉核对时查阅[兼容口径](selection-contract.md)。
 
 | 字段 | 语义 |
 |---|---|
@@ -39,5 +36,5 @@
 - MIX 近似 `背景×(1-a)+颜色×a`；ADD 近似 `背景+颜色×a`，8 位饱和截断。
 - 压黑近似使用配方的 `k=smoothstep(black_point, black_point+softness,max(rgb))`，贡献为 `rgb×k×tint×alpha×intensity`。适用于不透明黑底；有纹理 alpha 时拒绝此模式，改用保留 alpha 的模式或以真实 shader 验证。
 - 形态分析使用纹理 alpha；crush_add 使用压黑后的可见亮度。低于阈值只会告警“主体不足”，不把仍可见的柔光当成全透明。阈值产生的洞并不必然是缺陷。
-- **脚本不检测深色描边**，此项使用 MCP features 与目视记录。脚本退出 0 只表示其检测项通过/告警，不能替代这项检查或引擎验收。
+- **深色描边需要目视核对**，可参考来源提供的特征。脚本退出 0 只代表本地检测项通过或告警。
 - 退出码：0 通过/仅告警，4 有未解释的否决，3 规格、文件或依赖错误。

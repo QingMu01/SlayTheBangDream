@@ -1,11 +1,8 @@
-# 选材口径对照：Polaris 核心 ↔ 本 skill 预演脚本
+# Polaris 兼容口径与静态预演阈值
 
-**为什么有这份文档**：选材结论要在两处产生——Polaris 库内（Rust 特征与 facet）和本 skill 的
-预演脚本（Python，`scripts/preview_candidates.py`）。两边若各用一套阈值，就会出现
-「库里说填充率 0.31、预演说 0.22」这类**无法交叉校验**的分歧，agent 只能凭感觉选一边。
+迁移旧资产时，使用本文核对 [Polaris](providers/polaris.md) 的库内特征与 `scripts/preview_candidates.py` 得到的数值。其他来源按[通用选材流程](asset-selection.md)准备本地候选。
 
-约定：**一份规则定义，两边共用**。数值的权威来源是 Polaris 核心常量，
-机读镜像在 `PolarisManager/contracts/selection-rules.v1.json` 的 `thresholds` 块。
+Polaris 侧的规则由其核心常量定义，机读镜像在 `PolarisManager/contracts/selection-rules.v1.json` 的 `thresholds` 块。
 
 ## 怎么读到权威取值
 

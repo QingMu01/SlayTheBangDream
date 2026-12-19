@@ -34,7 +34,7 @@ public partial class TouchKeyShadowlessEchoVfx : Node2D
     private const float TrailStrength = 0.72f;
 
     /// <summary>落点抬到环绕件中心附近，环才不会砸在角色的脚上。</summary>
-    private static readonly Vector2 CasterAnchorLift = new(0f, -22f);
+    internal static readonly Vector2 CasterAnchorLift = new(0f, -22f);
 
     private static readonly Vector2 PreviewCasterLocal = new(-560f, -70f);
 

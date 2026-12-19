@@ -12,6 +12,9 @@ public class VfxConsoleCmd : AbstractConsoleCmd
 {
     public override CmdResult Process(Player? issuingPlayer, string[] args)
     {
+        if (args is ["capture"])
+            return VfxStageCapture.Capture(issuingPlayer);
+
         if (args.Length == 0)
         {
             return new CmdResult(false, "index must be int value!");
@@ -28,8 +31,8 @@ public class VfxConsoleCmd : AbstractConsoleCmd
     }
 
     public override string CmdName => "vfxtest";
-    public override string Args => "preload manager vfx VfxAssets index";
-    public override string Description => "dev test vfx in screen center";
+    public override string Args => "<VfxAssets index> | capture";
+    public override string Description => "Preview a VFX or capture the current combat layout for VFX Studio";
     public override bool IsNetworked => false;
 
     private static async Task PlayVfx(int index)

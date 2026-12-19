@@ -18,6 +18,9 @@ public partial class BangDreamCardTrailVfx : NCardTrailVfx
     private Control? _previewTarget;
     private Tween? _previewTween;
     private bool _baseInitialized;
+    private (Vector2 Start, Vector2 End)? _span;
+
+    internal void ConfigureStage(Vector2 from, Vector2 to) => _span = (from, to);
 
     [Export]
     public bool Play
@@ -39,8 +42,7 @@ public partial class BangDreamCardTrailVfx : NCardTrailVfx
             return;
         }
 
-        // F6 创建预览跟随目标后再初始化。
-        if (VfxPreviewSupport.IsPreviewRun(this))
+        if (_span != null || VfxPreviewSupport.IsPreviewRun(this))
             BeginPreview();
 
         StartTrail();
@@ -104,8 +106,7 @@ public partial class BangDreamCardTrailVfx : NCardTrailVfx
         _previewTarget = target;
         SetNodeToFollow(target);
 
-        // 延迟挂载，预览航程取视口中部。
-        var (spanStart, _) = VfxPreviewSupport.PreviewTravelSpan(this);
+        var (spanStart, _) = _span ?? VfxPreviewSupport.PreviewTravelSpan(this);
         Callable.From(() =>
         {
             if (!IsInstanceValid(this) || !IsInstanceValid(target))
@@ -125,13 +126,13 @@ public partial class BangDreamCardTrailVfx : NCardTrailVfx
         _previewTween?.Kill();
 
         // 在预览航程两端往返。
-        var (spanStart, spanEnd) = VfxPreviewSupport.PreviewTravelSpan(this);
+        var (spanStart, spanEnd) = _span ?? VfxPreviewSupport.PreviewTravelSpan(this);
         _previewTarget.GlobalPosition = spanStart;
 
         _previewTween = CreateTween();
         _previewTween.SetLoops();
-        _previewTween.TweenProperty(_previewTarget, "position", spanEnd, PreviewLegDuration);
-        _previewTween.TweenProperty(_previewTarget, "position", spanStart, PreviewLegDuration);
+        _previewTween.TweenProperty(_previewTarget, "global_position", spanEnd, PreviewLegDuration);
+        _previewTween.TweenProperty(_previewTarget, "global_position", spanStart, PreviewLegDuration);
     }
 
     private void SetNodeToFollow(Control target)

@@ -1,68 +1,44 @@
 shader_type canvas_item;
-render_mode blend_add;
+render_mode blend_mix, unshaded;
 
-// 单道压力波前：一条沿 y 弯曲的亮带，用于「波压到物体上」与反射波。
-// bow 归零即把弧压平成竖线。见 docs/mechanic-authoring.md 12.3。
+instance uniform vec2 quad_size = vec2(368.0, 240.0);
+instance uniform float phase = 0.0;
+instance uniform float release = 0.2;
+instance uniform float count = 7.0;
+instance uniform bool finale = false;
 
-instance uniform vec2 quad_size = vec2(512.0, 512.0);
+uniform vec4 gold : source_color = vec4(1.0, 0.68, 0.24, 1.0);
+uniform vec4 ice : source_color = vec4(0.39, 0.76, 1.0, 1.0);
+uniform vec4 flash : source_color = vec4(1.0, 1.0, 0.84, 1.0);
 
-// 弯曲量（px）：归零即压平成竖线。
-instance uniform float bow = 46.0;
-
-// 位置（px，quad 中心为原点）：带子整体沿 x 的偏移。
-instance uniform float offset = 0.0;
-
-// 带宽（px）与软硬。
-instance uniform float thickness = 22.0;
-instance uniform float softness = 1.0;
-
-// 上下端的纵向羽化（0..1，按 quad 高度的比例）。
-instance uniform float vertical_fade = 0.30;
-
-// 干涉条纹：细密横纹数量（0 = 关）。
-instance uniform float fringe_count = 0.0;
-instance uniform float fringe_contrast = 0.0;
-
-instance uniform float intensity = 1.0;
-
-uniform vec4 crest_color : source_color = vec4(0.86, 0.93, 1.0, 1.0);
-uniform float peak_alpha = 0.95;
-
-// 软饱和：硬 clamp 到 1 会在加色层留下等值线硬边。
-float SaturateAlpha(float a)
-{
-	const float knee = 0.85;
-	if (a <= knee) {
-		return a;
-	}
-	return knee + (1.0 - knee) * (1.0 - exp(-(a - knee) / (1.0 - knee)));
+// 每个方向只计算所在扇区的一粒火星，偏移和初速在整段动画内固定。
+vec4 sparks(vec2 p, float angle, float seed, float amount, float age, float reach) {
+	float step_angle = TAU / amount;
+	float index = floor((angle + seed) / step_angle);
+	vec3 noise = fract((mod(index, amount) + seed) * vec3(0.618, 0.347, 0.771));
+	float turn = (index + 0.26 + 0.48 * noise.x) * step_angle - seed;
+	vec2 axis = vec2(cos(turn), sin(turn));
+	float t = clamp((age - noise.z * 0.055) * (1.0 + 0.45 * noise.y), 0.0, 1.0);
+	float travel = 1.0 - pow(1.0 - t, 3.6);
+	float radius = 29.0 + (61.0 + 60.0 * noise.y) * reach * travel;
+	float along = dot(p, axis) - radius;
+	float across = dot(p, vec2(-axis.y, axis.x));
+	float width = (4.5 + 5.1 * noise.z) * (1.0 - 0.88 * t);
+	float extent = (13.0 + 28.0 * noise.y) * (1.0 - 0.84 * t);
+	float shape = width * (1.0 - abs(along / (along < 0.0 ? extent : extent * 0.52))) - abs(across);
+	float alpha = smoothstep(-1.0, 1.0, shape) * smoothstep(0.0, 0.09, t) * (1.0 - smoothstep(0.55, 1.0, t));
+	vec3 tint = mix(noise.x > 0.43 ? gold.rgb : ice.rgb, flash.rgb, smoothstep(0.4, 3.2, shape) * (1.0 - t));
+	return vec4(tint, alpha);
 }
 
-void fragment()
-{
-	vec2 centered = (UV - 0.5) * quad_size;
-	// 抛物线近似球面波前：沿 y 二次弯曲。
-	float normalized_y = centered.y / max(quad_size.y * 0.5, 0.0001);
-	float curve = bow * (1.0 - normalized_y * normalized_y);
-	float distance = abs(centered.x - offset - curve);
-
-	float band = 1.0 - smoothstep(thickness * 0.35, thickness * (0.35 + softness), distance);
-
-	// 纵向羽化：上下端淡出。
-	float vertical = 1.0 - smoothstep(1.0 - vertical_fade, 1.0, abs(normalized_y));
-
-	// 条纹：沿 x 的高频亮暗（只在 fringe_count > 0 时生效）。
-	float fringe = 1.0;
-	if (fringe_count > 0.0) {
-		float ripple = 0.5 + 0.5 * cos((centered.x - offset) / quad_size.x * 6.2831853 * fringe_count);
-		fringe = 1.0 - fringe_contrast + fringe_contrast * ripple;
+void fragment() {
+	vec2 p = (UV - 0.5) * quad_size;
+	p.y = (p.y - 9.0 * release * release) * (finale ? 1.95 : 1.51);
+	float angle = dot(p, p) < 0.0001 ? 0.0 : atan(p.y, p.x);
+	vec4 flare = sparks(p, angle, phase, count, release, 1.0);
+	if (finale) {
+		vec4 outer = sparks(p, angle, phase + 2.1, 8.0, (release - 0.15) * 1.20, 1.22);
+		flare = mix(flare, outer, step(flare.a, outer.a));
 	}
-
-	float alpha = band * vertical * fringe * intensity * peak_alpha;
-
-	// 画布边缘羽化。
-	float border = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));
-	alpha *= smoothstep(0.0, 0.06, border);
-
-	COLOR = vec4(crest_color.rgb, SaturateAlpha(alpha));
+	COLOR = flare;
 }
