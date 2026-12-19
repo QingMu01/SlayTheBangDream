@@ -1,9 +1,7 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" uid="uid://gadecybvsbcm" path="res://Scripts/Nodes/VFX/SurgeHitVfx.cs" id="1_script"]
 [ext_resource type="Shader" uid="uid://cdyontp0wd133" path="res://BangDreamInSpire/shaders/surge_impact_front.gdshader" id="2_front"]
-[ext_resource type="Shader" uid="uid://bly1453ul86ba" path="res://BangDreamInSpire/shaders/oscillation_interference.gdshader" id="3_fringe"]
-[ext_resource type="Texture2D" uid="uid://d2srbops1xqm0" path="res://images/vfx/dot.png" id="4_dot"]
 [ext_resource type="Texture2D" uid="uid://2412o0k2j8wd" path="res://BangDreamInSpire/images/vfx/oscillation/oscillation_shard.png" id="5_shard"]
 [ext_resource type="Texture2D" uid="uid://cuaw8f1xw0rsa" path="res://BangDreamInSpire/images/vfx/whiteRing.png" id="6_ring"]
 [ext_resource type="Material" uid="uid://c4ycqv0gdxvmr" path="res://themes/canvas_item_material_additive_shared.tres" id="7_add"]
@@ -12,71 +10,31 @@
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_front"]
 shader = ExtResource("2_front")
-shader_parameter/crest_color = Color(0.9, 0.95, 1, 1)
-shader_parameter/peak_alpha = 0.95
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_through"]
-shader = ExtResource("2_front")
-shader_parameter/crest_color = Color(0.78, 0.86, 1, 1)
-shader_parameter/peak_alpha = 0.72
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_fringe"]
-shader = ExtResource("3_fringe")
-shader_parameter/line_color = Color(0.82, 0.9, 1, 1)
-shader_parameter/peak_alpha = 0.9
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_orb"]
 shader = ExtResource("8_orb")
 shader_parameter/shell_radius = 0.42
-shader_parameter/halo_gain = 0.3
+shader_parameter/halo_gain = 0.075
 shader_parameter/core_boost = 1.0
-shader_parameter/fill_gain = 0.15
+shader_parameter/fill_gain = 0.09
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_trail"]
 shader = ExtResource("9_trail")
-shader_parameter/taper_power = 3.0
+shader_parameter/taper_power = 2.0
 shader_parameter/tip_ratio = 0.07
 
 [node name="SurgeHitVfx" type="Node2D"]
 script = ExtResource("1_script")
 
-[node name="Through" type="ColorRect" parent="."]
-visible = false
-z_index = 4
-material = SubResource("ShaderMaterial_through")
-offset_left = -850
-offset_top = -260
-offset_right = 850
-offset_bottom = 260
-pivot_offset = Vector2(850, 260)
-mouse_filter = 2
-
 [node name="Front" type="ColorRect" parent="."]
 z_index = 5
 material = SubResource("ShaderMaterial_front")
-offset_left = -550
-offset_top = -220
-offset_right = 550
-offset_bottom = 220
-pivot_offset = Vector2(550, 220)
+offset_left = -212
+offset_top = -134
+offset_right = 212
+offset_bottom = 134
+pivot_offset = Vector2(212, 134)
 mouse_filter = 2
-
-[node name="Fringe" type="ColorRect" parent="."]
-z_index = 7
-material = SubResource("ShaderMaterial_fringe")
-offset_left = -410
-offset_top = -187.5
-offset_right = 410
-offset_bottom = 187.5
-pivot_offset = Vector2(410, 187.5)
-mouse_filter = 2
-
-[node name="Core" type="Sprite2D" parent="."]
-modulate = Color(0.92, 0.96, 1, 0.95)
-z_index = 10
-material = ExtResource("7_add")
-scale = Vector2(0.837, 0.837)
-texture = ExtResource("4_dot")
 
 [node name="Shards" type="Node2D" parent="."]
 

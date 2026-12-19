@@ -214,11 +214,13 @@ public partial class VfxStudio : Node2D
             case SurgeWaveVfx wave:
                 var chord = _layout.Point("player") + SurgeWaveVfx.ChordAnchorOffset;
                 var relay = cue.From != "player";
-                var source = relay ? start + (target - start).Normalized() * _layout.Size(cue.From).X * 0.3f : chord;
+                var source = relay ? SurgeWaveVfx.RelayOrigin(start, target, _layout.Size(cue.From).X) : chord;
+                wave.FitTarget(_layout.Size(cue.Target));
                 wave.Configure(source, target, chord, cue.Index, cue.Hits, relay, cue.Charge, SurgeWaveVfx.HitWaitStandard);
                 break;
             case SurgeHitVfx hit:
-                hit.ConfigureStage(target, _layout.Point("player"), angle, cue.Index,
+                var origin = cue.From == "player" ? start + SurgeWaveVfx.ChordAnchorOffset : start;
+                hit.ConfigureStage(target, _layout.Point("player"), (target - origin).Angle(), cue.Index,
                     cue.Index == cue.Hits - 1, cue.Echoes);
                 hit.FitTarget(_layout.Size(cue.Target));
                 break;

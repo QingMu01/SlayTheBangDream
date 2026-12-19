@@ -1,74 +1,42 @@
 shader_type canvas_item;
-render_mode blend_add;
+render_mode blend_mix, unshaded;
 
-// 压平波前（多道叠层）：主带 + 若干道更暗的跟随带一起朝目标表面压过去，压平后主带留在表面急颤。
-// 叠层是「2^i 道一起去砸」在命中幕的唯一载体；冲击尺寸与亮度由脚本按阶数给。见 docs/mechanic-authoring.md 12.4。
-
-instance uniform vec2 quad_size = vec2(700.0, 500.0);
-
-// 弯曲量（px）：归零即压平成竖线。
-instance uniform float bow = 46.0;
-
-// 主带位置（px，quad 中心为原点）：沿 +x 方向偏移。
-instance uniform float offset = 0.0;
-
-// 带宽（px）与软硬。
-instance uniform float thickness = 20.0;
-instance uniform float softness = 1.0;
-
-// 叠层道数（1..8）与相邻间距（px）：第 k 道在主带之后 k * stack_gap。
-instance uniform float stack_count = 1.0;
-instance uniform float stack_gap = 24.0;
-
-// 跟随带相对主带的亮度衰减。
-instance uniform float stack_decay = 0.20;
-
-// 上下端的纵向羽化（0..1，按 quad 高度的比例）。
-instance uniform float vertical_fade = 0.30;
-
+instance uniform vec2 quad_size = vec2(424.0, 268.0);
+instance uniform float release = 0.0;
 instance uniform float intensity = 1.0;
 
-instance uniform vec4 crest_color : source_color = vec4(0.86, 0.93, 1.0, 1.0);
-instance uniform float peak_alpha = 0.95;
+uniform vec4 blue : source_color = vec4(0.32, 0.48, 0.88, 1.0);
+uniform vec4 ice : source_color = vec4(0.54, 0.89, 1.0, 1.0);
+uniform vec4 flash : source_color = vec4(1.0, 0.985, 0.86, 1.0);
 
-const int MaxStack = 8;
-
-// 软饱和：硬 clamp 到 1 会在加色层留下等值线硬边。
-float SaturateAlpha(float a)
-{
-	const float knee = 0.85;
-	if (a <= knee) {
-		return a;
-	}
-	return knee + (1.0 - knee) * (1.0 - exp(-(a - knee) / (1.0 - knee)));
+// 弦振沿来波方向铺开，四角用连续曲线收圆。
+float pulse(vec2 p) {
+	vec2 axis = p / vec2(p.x > 0.0 ? 116.0 : 96.0, p.y > 0.0 ? 53.0 : 67.0);
+	vec2 d = sqrt(axis * axis + 0.0021);
+	return (0.123 - d.x * d.y - 0.10 * (d.x + d.y)) * 124.0;
 }
 
-void fragment()
-{
-	vec2 centered = (UV - 0.5) * quad_size;
-	// 抛物线近似球面波前：沿 y 二次弯曲。
-	float normalized_y = centered.y / max(quad_size.y * 0.5, 0.0001);
-	float curve = bow * (1.0 - normalized_y * normalized_y);
+void fragment() {
+	vec2 p = (UV - 0.5) * quad_size;
+	p = mat2(vec2(0.986, 0.166), vec2(-0.166, 0.986)) * p;
 
-	float bands = 0.0;
-	int count = int(clamp(stack_count, 1.0, float(MaxStack)));
-	for (int k = 0; k < MaxStack; k++) {
-		if (k >= count) {
-			break;
-		}
-		float distance = abs(centered.x - offset - curve + float(k) * stack_gap);
-		float band = 1.0 - smoothstep(thickness * 0.35, thickness * (0.35 + softness), distance);
-		bands += band * pow(1.0 - stack_decay, float(k));
-	}
+	// 音爆外沿分成相对的两段，给命中点和穿出的弧波留空。
+	vec2 q = p / vec2(1.26, 0.80);
+	float radius = length(q);
+	vec2 direction = q / max(radius, 1.0);
+	float turn = 0.57 + 0.48 * release;
+	float sweep = dot(direction, vec2(cos(turn), sin(turn)));
+	float weight = max(sweep, -sweep * 0.9);
+	float rim = radius - (67.0 + 39.0 * release) + direction.y * 8.0 - 4.0 * sweep;
+	float arc = (weight - 0.53 - 0.28 * release) * 14.0 - abs(rim);
+	float outer = smoothstep(-1.4, 0.9, arc) * 0.78;
+	vec3 ring = mix(blue.rgb, ice.rgb, smoothstep(-5.5, 0.0, rim));
+	ring = mix(ring, flash.rgb, smoothstep(-1.0, 4.0, rim) * weight * 0.8);
 
-	// 纵向羽化：上下端淡出。
-	float vertical = 1.0 - smoothstep(1.0 - vertical_fade, 1.0, abs(normalized_y));
-
-	float alpha = bands * vertical * intensity * peak_alpha;
-
-	// 画布边缘羽化。
-	float border = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));
-	alpha *= smoothstep(0.0, 0.06, border);
-
-	COLOR = vec4(crest_color.rgb, SaturateAlpha(alpha));
+	float spark = pulse(p / max(1.0 - release * 1.1, 0.1));
+	float aa = clamp(0.65 * fwidth(spark), 0.65, 2.0);
+	float core = smoothstep(-1.5 * aa, aa, spark) * (1.0 - smoothstep(0.18, 0.75, release));
+	vec3 color = mix(blue.rgb, ice.rgb, smoothstep(-1.0, 2.5, spark));
+	color = mix(color, flash.rgb, smoothstep(1.6, 5.8, spark));
+	COLOR = vec4(mix(ring, color, core), max(core, outer) * intensity);
 }
