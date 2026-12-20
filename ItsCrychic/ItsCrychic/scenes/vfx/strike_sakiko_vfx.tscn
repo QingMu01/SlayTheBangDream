@@ -10,7 +10,9 @@ blend_mode = 1
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_glow"]
 shader = ExtResource("9_glow")
 shader_parameter/glow_color = Color(0.467, 0.6, 0.8, 1)
-shader_parameter/intensity = 1.2
+shader_parameter/intensity = 0.7
+shader_parameter/glow_core_half_width = 0.028
+shader_parameter/glow_core_softness = 0.01
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_recolor"]
 shader = ExtResource("8_recolor")
@@ -18,6 +20,11 @@ shader_parameter/rim_color = Color(0.561, 0.706, 0.91, 1)
 shader_parameter/saturation_threshold = 0.06
 shader_parameter/saturation_softness = 0.1
 shader_parameter/rim_boost = 1.1
+shader_parameter/blue_rim_half_width = 0.035
+shader_parameter/blue_rim_softness = 0.014
+shader_parameter/blue_rim_edge_strength = 0.28
+shader_parameter/white_core_half_width = 0.022
+shader_parameter/white_core_softness = 0.008
 
 [sub_resource type="Gradient" id="Gradient_cut"]
 offsets = PackedFloat32Array(0, 0.2, 0.5, 0.8, 1)
@@ -28,7 +35,7 @@ script = ExtResource("1_script")
 
 [node name="Glow" type="Sprite2D" parent="."]
 material = SubResource("ShaderMaterial_glow")
-scale = Vector2(0.84, 0.84)
+scale = Vector2(0.78, 0.78)
 
 [node name="Slash" type="Sprite2D" parent="."]
 z_index = 10
