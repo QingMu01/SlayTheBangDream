@@ -80,9 +80,16 @@ public static class ItsCrychic
                      ("sakiko_oscillation_hit", "res://ItsCrychic/scenes/vfx/oscillation_hit_vfx.tscn"),
                      ("sakiko_surge_wave", "res://ItsCrychic/scenes/vfx/surge_wave_vfx.tscn"),
                      ("sakiko_surge_hit", "res://ItsCrychic/scenes/vfx/surge_hit_vfx.tscn"),
-                     ("sakiko_touch_cast", "res://ItsCrychic/scenes/vfx/touch_key_shadowless_cast_vfx.tscn"),
-                     ("sakiko_touch_hit", "res://ItsCrychic/scenes/vfx/touch_key_shadowless_hit_vfx.tscn"),
-                     ("sakiko_touch_echo", "res://ItsCrychic/scenes/vfx/touch_key_shadowless_echo_vfx.tscn")
+                     ("sakiko_touch_hit", "res://ItsCrychic/scenes/vfx/touch_key_shadowless_hit_vfx.tscn")
+                 })
+        {
+            BangDreamPreloadManager.AddCustomCombatAsset(key, path);
+        }
+        foreach (var (key, path) in new[]
+                 {
+                     ("sakiko_touch_strike", "res://ItsCrychic/images/vfx/touch_key_shadowless/fx_t_mat_319500_105.png"),
+                     ("sakiko_touch_shadow", "res://ItsCrychic/images/vfx/touch_key_shadowless/fx_eriko1_skill0_tex_051.png"),
+                     ("sakiko_touch_impact", "res://ItsCrychic/images/vfx/touch_key_shadowless/fx_croceair1_tex_106.png")
                  })
         {
             BangDreamPreloadManager.AddCustomCombatAsset(key, path);

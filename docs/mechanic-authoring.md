@@ -518,55 +518,47 @@ public sealed class MyMechanic : IBangDreamMechanic
 预设在 0.20、0.65、1.10 秒起手，在 0.47、0.92、1.37 秒触发命中。舞台和实战共用 `RelayOrigin`、`FitTarget` 与起手偏移。
 模拟击杀后的重新击发时，传播和命中两幕的 `from` 都填 `player`，保留相应的 `index`。
 
-### 12.5 卡牌专属特效：触键无影（无影落键 / 迟到灰影 / 单球回弦）
+### 12.5 卡牌专属特效：触键无影（火花爆开 / 迟影 / 声波回声）
 
 「触键无影」是祥子的单体攻击（1 费、Uncommon、7 伤害 / 升级 9、`余音` 关键字），命中后按
-`TotalDamage + OverkillDamage` 获得余音。观感设计见 [设计书](touch-key-shadowless-vfx-design.md)；实现拆成三幕、
-全部程序化（不新增 PNG、不使用本体斩击）。
+`TotalDamage + OverkillDamage` 获得余音。观感设计见 [设计书](touch-key-shadowless-vfx-design.md)。卡牌只保留命中幕，
+施法幕与独立回弦幕不再创建视觉节点。
 
 | 项 | 事实 | 出处 |
 |---|---|---|
-| 触发 | `TouchKeyShadowless.OnPlay`：`WithAttackerFx` 放 A、`WithHitVfxNode` 放 B、结果求和后按收益放 C | `ItsCrychic/Scripts/Cards/Saki/Attack/TouchKeyShadowless.cs` |
-| 时序 | A 的压键峰值＝攻击动画等待（`Owner.Character.AttackAnimDelay`，本项目 0.15s），由卡牌传进 `Create(..., hitMoment)`，不写死常量；命中幕不进 `WithWaitBeforeHit` | `TouchKeyShadowlessCastVfx.Create` |
-| 命中点缓存 | B 的 `CaptureHitWorld(target, caster)` 在伤害结算前取 `VfxSpawnPosition`：致死与溢出伤害时目标节点随后就查不到 | 同上 |
-| 零收益 | 余音收益为 0（完全格挡 / 无效命中）时不生成 C；B 仍播低强度压键反馈 | 同上 |
-| 基类 | 三幕都是 `Node2D`，不参与结算；C 挂 `NCombatRoom.CombatVfxContainer`，与目标存活解耦 | 按 §2 判定 |
-| 时长 | A 0.29s（命中在 0.15s）、B 0.30s、C 0.38s（飞行 0.26s） | 场景脚本常量 |
-| 预载 | 三张场景由内容模组 `ItsCrychic.cs` 注册进战斗预载集 | `ItsCrychic/ItsCrychic.cs` |
+| 触发 | `TouchKeyShadowless.OnPlay` 通过 `WithHitVfxNode` 创建命中幕 | `ItsCrychic/Scripts/Cards/Saki/Attack/TouchKeyShadowless.cs` |
+| 时序 | 命中节点在伤害命令的目标结算时创建，命中峰值不依赖攻击者施法等待 | 同上 |
+| 余音 | 仍按 `TotalDamage + OverkillDamage` 获得资源，资源变化不额外播放卡牌专属节点 | 同上 |
+| 基类 | 命中幕是 `Node2D`，只负责视觉表现 | 按 §2 判定 |
+| 时长 | 命中幕 0.38s | `TouchKeyShadowlessHitVfx` |
+| 预载 | 单张命中特效场景由内容模组 `ItsCrychic.cs` 注册进战斗预载集 | `ItsCrychic/ItsCrychic.cs` |
 
-**形状语法：三长两短的五枚相邻切片**（不是压在图上的完整键盘）
+**形状语法：火花爆开，迟影追齐，回声收束**
 
-长键 54、短键 32、缝 3（命中幕总宽 240），顶端对齐、短键只到大半高、底端错落；短键骑在长键的接缝上，
-读成黑键位。每片是一支 shader 画出来的完整琴键：navy 侧壁、键面竖向明暗（顶部受光）、前缘唇边 + 受光细线、
-一道竖向反光、4% 微透视，五枚各带 2%–4% 的色偏——只换材质色的素矩形会读成「贴片」，这些才是琴键的厚度。
-施法幕同一套几何缩到 194×82。
+命中时，接触点爆开一组带深蓝外缘的暖桃色与白蓝色火花。接触点叠加白蓝冲击片、接触线和半环声波，形成唯一的视觉峰值。
+火花消失后，暗色声影和冷灰柔弧慢半拍追向接触点，最后由一段蓝色正弦声纹收束。
 
-| 幕 | 层 | 作用 | 起止 |
+| 阶段 | 节点 | 作用 | 起止 |
 |---|---|---|---|
-| A `touch_key_shadowless_cast_vfx` | `Keys/Key0..4/Slice`（MIX：navy 侧壁 + 暖桃键面 + 唇边） | 主体：五枚切片同时显现，中央长键与右侧短键下陷 8px / 压缩到 0.86 | 0–0.29 |
-| A | `Touch/Glint`（本体 `dot.png`，ADD 柔光）、`Touch/Edge`（ADD 短亮边） | 触点：只交代「按下了什么」 | 0.09–0.22 |
-| B `touch_key_shadowless_hit_vfx` | `Keys/Key0..4/Slice`（同上） | 唯一峰值：五键同压，中央键压缩 0.82、其余 0.90/0.94 | 0–0.125 |
-| B | `Core`（ADD 4×84 竖亮芯，`hdr_gain 3.2`） | 键缝挤出的光，高亮保持 2 帧 | 0.012–0.075 |
-| B | `Shadow/Key0..4/Slice`（MIX `#8E8E8E`，材料峰值 α 0.30） | 迟到影：反向偏移 16px + 下移 6px → 70ms 内追齐 | 0.095–0.17 |
-| B | `WipeLine`（ADD 横抹键线） | 从上往下扫过，扫到哪灰影消到哪（逐片按同一道锋面换算 wipe） | 0.17–0.222 |
-| B | `Sliver`（MIX 阻尼正弦） | 收尾：一小段低亮声纹 | 0.222–0.292 |
-| C `touch_key_shadowless_echo_vfx` | `Flight/Orb` + `Flight/Trail`（复用 `oscillation_echo_orb` / `_trail`） | **一颗**蓝球沿浅弧回弦，朝上弓以避开意图条 | 0–0.26 |
-| C | `Absorb/Ring`（工程 `whiteRing.png`，约 37px） | 收束环接 `NLingeredOrbitVfx` 的聚集 | 0.245–0.375 |
+| 爆闪 | `DrawSparkBurst` / `Impact` | 程序化径向火花与 `fx_croceair1_tex_106.png` 在接触点爆开 | 0.018–0.210 |
+| 峰值 | `DrawContact` / `Impact` | 接触线、半环声波与 `fx_croceair1_tex_106.png` 在命中点短暂闪过 | 0.055–0.245 |
+| 迟影 | `DrawDelayedStroke` / `Shadow` | 暗色声影与 `fx_eriko1_skill0_tex_051.png` 慢半拍追齐 | 0.105–0.280 |
+| 回声 | `DrawResidualWave` | 程序化蓝色正弦声纹向前拉长并收束 | 0.190–0.380 |
 
-**定尺**：B 按目标命中框缩放（设计基准 320×300、键组 240×128），宽度夹在目标宽的 78% 且不超过 280px；
-命中框窄于 140px 时省掉两枚短键，只留三枚长键。亮芯与抹键线按世界尺寸重算，避免小体型把亮芯缩成一条缝。
+**定尺**：命中幕按目标 Hitbox 缩放，设计宽度为 260 px，最大可见宽度为 220 px，小型目标保留 0.68 的缩放下限。
+程序化线宽随体型缩放并设有下限，防止火花轮廓、接触线和回声在小型目标上消失。
 
-**素材来源**：三支新 shader 随仓库入库——`touch_key_slice`（MIX 底形/键面 + 抹除）、`touch_key_core`（ADD 窄亮芯 /
-短亮边 / 抹键线，同一支靠旋转改朝向）、`touch_key_echo_sliver`（MIX 声纹）。C 复用本包的 `oscillation_echo_orb` / `oscillation_echo_trail` shader，
-收束环复用核心共享 `res://BangDreamInSpire/images/vfx/whiteRing.png`（LOCAL），施法幕触点的柔光引用本体
-`res://images/vfx/dot.png`（BODY）。不新增 PNG、无 Polaris 导出。
+**素材来源**：素材来自 Polaris，已经导出为本地贴图并通过 `check_asset_origin.py` 判定为 `LOCAL`。
+
+| 贴图 | Polaris 资产 UUID | 用途 |
+|---|---|---|
+| `fx_eriko1_skill0_tex_051.png` | `af58f37c-627f-4002-ae3e-90c978788bd6` | 声波柔弧和迟影 |
+| `fx_croceair1_tex_106.png` | `f3ba1c48-c8ae-430f-88c3-c6b005fb3d10` | 命中峰值冲击片 |
 
 **已知限制**：
 
-- 「前一张的灰影 / 回弦在 80ms 内降亮收掉」没有做成显式机制：两幕各自计时，重叠时靠 0.30s / 0.38s 的自然收尾兜住
-  （与震荡、激荡同档）。真实战斗里连续出牌的重叠尚未实测。
-- `FastMode = Instant` 下等待被跳过，A 的压键可能与命中同帧，B / C 会更密。
-- 实战原速观感（角色、敌人、背景、UI 同时在场）未验收；当前只有单场景与合成舞台录像。
+- 连续出牌重叠、小型目标密集站位和 `FastMode = Instant` 仍需实战原速验收。
+- Studio 只验证命中特效的定位、尺寸和时间结构，不能替代真实战斗中的角色遮挡与伤害时序检查。
 
 ### 12.6 能力常驻特效：遗忘形态（月相）
 

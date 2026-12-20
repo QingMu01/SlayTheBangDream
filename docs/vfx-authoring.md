@@ -227,7 +227,7 @@ GODOT=$(dotnet msbuild BangDreamInSpire/BangDreamInSpire.csproj -getProperty:God
 「顶点色 × `modulate` × 纹理色」，直接 `COLOR = vec4(...)` 会把它整条覆盖掉：之后写
 `node.Modulate = new Color(1,1,1,alpha)` 看起来**完全没生效**（不报错、不警告；症状是「淡入淡出突然跳变」或
 「节点该消失了还挂在画面上」）。需要 alpha 时在 shader 里加 `instance uniform float alpha`，脚本用
-`SetInstanceShaderParameter("alpha", ...)` 驱动。可参考 `touch_key_slice.gdshader`，以及 `SoundWaveEcho` 驱动球体的 `intensity` 和尾迹的 `strength`。
+`SetInstanceShaderParameter("alpha", ...)` 驱动。可参考仍在使用中的自定义 shader 实现，以及 `SoundWaveEcho` 驱动球体的 `intensity` 和尾迹的 `strength`。
 只有不覆写 `COLOR` 的层——例如带 `CanvasItemMaterial` 的 `Sprite2D`——才继续用 `modulate`。
 
 **十六、程序化多边形在参数两端会退化成零面积，`DrawColoredPolygon` 直接不画。** 用采样多边形画

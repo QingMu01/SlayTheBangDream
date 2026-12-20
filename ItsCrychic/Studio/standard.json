@@ -1,5 +1,5 @@
 {
-  "duration": 6.0,
+  "duration": 5.0,
   "enemies": [
     {"position": [1060, 700]},
     {"position": [1350, 615]},
@@ -11,9 +11,7 @@
     {"at": 0.40, "effect": "oscillation_hit_vfx", "target": "enemy1", "echoes": 1},
     {"at": 0.40, "effect": "oscillation_hit_vfx", "target": "enemy2", "echoes": 1},
     {"at": 0.80, "effect": "strike_sakiko_vfx", "target": "enemy0"},
-    {"at": 1.10, "effect": "touch_key_shadowless_cast_vfx"},
-    {"at": 1.25, "effect": "touch_key_shadowless_hit_vfx", "target": "enemy1"},
-    {"at": 1.35, "effect": "touch_key_shadowless_echo_vfx", "target": "enemy1"},
+    {"at": 1.10, "effect": "touch_key_shadowless_hit_vfx", "target": "enemy1"},
     {"at": 1.80, "effect": "surge_wave_vfx", "target": "enemy0", "index": 0, "hits": 3},
     {"at": 2.07, "effect": "surge_hit_vfx", "target": "enemy0", "index": 0, "hits": 3},
     {"at": 2.25, "effect": "surge_wave_vfx", "from": "enemy0", "target": "enemy1", "index": 1, "hits": 3},

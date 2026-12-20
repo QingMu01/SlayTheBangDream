@@ -100,15 +100,9 @@ public partial class ItsCrychicVfxStudio : BangDreamInSpire.Scripts.Studio.VfxSt
             case OscillationHitVfx hit:
                 hit.ConfigureHit(target, start, StageSize(cue.Target), cue.Echoes ?? 1);
                 break;
-            case TouchKeyShadowlessCastVfx cast:
-                cast.ConfigureCast(start, target, cue.Charge);
-                break;
             case TouchKeyShadowlessHitVfx hit:
                 hit.ConfigureStage(1, angle);
                 hit.FitTarget(StageSize(cue.Target));
-                break;
-            case TouchKeyShadowlessEchoVfx echo:
-                echo.ConfigureStage(start - target + TouchKeyShadowlessEchoVfx.CasterAnchorLift);
                 break;
             case PerformBodyVfx body:
                 body.ConfigureBody(target, StageSize(cue.Target));

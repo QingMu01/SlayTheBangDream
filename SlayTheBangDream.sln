@@ -19,4 +19,21 @@ Global
 		{E4C9720C-D671-4BEA-8AE6-C0461ADB08A2}.Release|Any CPU.ActiveCfg = ExportRelease|Any CPU
 		{E4C9720C-D671-4BEA-8AE6-C0461ADB08A2}.Release|Any CPU.Build.0 = ExportRelease|Any CPU
 	EndGlobalSection
+	GlobalSection(RiderSharedRunConfigurations) = postSolution
+		File = .scratch\worktrees\lingered\.run\ExportPck.run.xml
+		File = .scratch\worktrees\lingered\.run\单人.run.xml
+		File = .scratch\worktrees\lingered\.run\多人主机.run.xml
+		File = .scratch\worktrees\osc\.run\ExportPck.run.xml
+		File = .scratch\worktrees\osc\.run\单人.run.xml
+		File = .scratch\worktrees\osc\.run\多人主机.run.xml
+		File = .scratch\worktrees\surge\.run\ExportPck.run.xml
+		File = .scratch\worktrees\surge\.run\单人.run.xml
+		File = .scratch\worktrees\surge\.run\多人主机.run.xml
+		File = .scratch\worktrees\mutsumi\.run\ExportPck.run.xml
+		File = .scratch\worktrees\mutsumi\.run\单人.run.xml
+		File = .scratch\worktrees\mutsumi\.run\多人主机.run.xml
+		File = .scratch\worktrees\touch\.run\ExportPck.run.xml
+		File = .scratch\worktrees\touch\.run\单人.run.xml
+		File = .scratch\worktrees\touch\.run\多人主机.run.xml
+	EndGlobalSection
 EndGlobal
