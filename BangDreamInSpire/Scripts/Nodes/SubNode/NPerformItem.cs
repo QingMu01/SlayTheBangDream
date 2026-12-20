@@ -29,6 +29,8 @@ public partial class NPerformItem : NClickableControl, IPerformSlot
     private static readonly StringName DotColorShaderParameter = "dot_color";
 
     private static readonly Color DefaultColor = PerformSlotColors.Default;
+    private static Texture2D? _externalDefaultPortrait;
+    private static bool _externalDefaultPortraitLoaded;
 
     private const float HintHighlightExtension = 15f;
     private const float HintHighlightDuration = 0.18f;
@@ -51,6 +53,7 @@ public partial class NPerformItem : NClickableControl, IPerformSlot
     private NCard? _card;
     private NPerformArea? _parent;
     private CardModel? _cardModel;
+    private string? _previewTitle;
 
     private ColorRect? _background;
     private Control? _cardContainer;
@@ -494,23 +497,73 @@ public partial class NPerformItem : NClickableControl, IPerformSlot
     {
         if (_cardPortrait != null)
         {
-            _cardPortrait.Texture = Model?.Portrait ?? BangDreamPreloadManager.GetTexture2D(
-                "res://BangDreamInSpire/images/sceneui/default_portrait.png");
+            if (Model?.Portrait is { } portrait)
+            {
+                _cardPortrait.Texture = portrait;
+            }
+            else
+            {
+                const string defaultPortraitPath = "res://BangDreamInSpire/images/sceneui/default_portrait.png";
+                _cardPortrait.Texture = GetDefaultPortrait(defaultPortraitPath);
+            }
         }
 
         if (_cardTitle != null)
         {
-            _cardTitle.Text = Model?.Title ?? string.Empty;
+            _cardTitle.Text = _previewTitle ?? Model?.Title ?? string.Empty;
         }
 
         UpdateAdaptiveWidth();
         ApplySlotColor();
     }
 
+    private static Texture2D? GetDefaultPortrait(string projectPath)
+    {
+        if (ResourceLoader.Exists(projectPath))
+        {
+            return BangDreamPreloadManager.GetTexture2D(projectPath);
+        }
+
+        if (_externalDefaultPortraitLoaded)
+        {
+            return _externalDefaultPortrait;
+        }
+
+        _externalDefaultPortraitLoaded = true;
+        var externalPath = ProjectSettings.GlobalizePath(
+            "res://../BangDreamInSpire/BangDreamInSpire/images/sceneui/default_portrait.png");
+        if (!Godot.FileAccess.FileExists(externalPath))
+        {
+            return null;
+        }
+
+        var image = new Image();
+        var result = image.LoadPngFromBuffer(Godot.FileAccess.GetFileAsBytes(externalPath));
+        if (result != Error.Ok)
+        {
+            image.Dispose();
+            return null;
+        }
+
+        _externalDefaultPortrait = ImageTexture.CreateFromImage(image);
+        image.Dispose();
+        return _externalDefaultPortrait;
+    }
+
     /// <summary>按演奏方案重新取色。</summary>
     public void RefreshSlotColor()
     {
         ApplySlotColor();
+    }
+
+    /// <summary>供 Studio 展示真实槽位节点，战斗中的卡牌标题优先级不受影响。</summary>
+    public void SetPreviewTitle(string? title)
+    {
+        _previewTitle = title;
+        if (_cardTitle == null) return;
+
+        _cardTitle.Text = _previewTitle ?? Model?.Title ?? string.Empty;
+        UpdateAdaptiveWidth();
     }
 
     private void ApplySlotColor()

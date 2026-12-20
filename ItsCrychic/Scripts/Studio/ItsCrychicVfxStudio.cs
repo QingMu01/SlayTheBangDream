@@ -1,6 +1,10 @@
 #if TOOLS
 using BangDreamInSpire.Scripts.Studio;
+using BangDreamInSpire.Scripts.Enums;
+using BangDreamInSpire.Scripts.Interfaces.CharacterAugment;
+using BangDreamInSpire.Scripts.Utils;
 using Godot;
+using ItsCrychic.Scripts.Character.PerformSchemes;
 using ItsCrychic.Scripts.Nodes.VFX;
 
 namespace ItsCrychic.Scripts.Studio;
@@ -12,6 +16,15 @@ public partial class ItsCrychicVfxStudio : BangDreamInSpire.Scripts.Studio.VfxSt
     protected override string EffectSceneRoot => "res://ItsCrychic/scenes/vfx/";
 
     protected override string DefaultPresetPath => "res://Studio/standard.json";
+
+    protected override IPerformScheme CreateStudioPerformScheme()
+    {
+        BangDreamPreloadManager.SetStudioSceneOverride(
+            PreloadKey.PerformArea, "res://ItsCrychic/scenes/studio/perform_area.tscn");
+        BangDreamPreloadManager.SetStudioSceneOverride(
+            PreloadKey.PerformItem, "res://ItsCrychic/scenes/studio/perform_item.tscn");
+        return new MutsumiPerformScheme();
+    }
 
     protected override void Configure(Node2D effect, Cue cue, Vector2 start, Vector2 target)
     {
@@ -58,6 +71,19 @@ public partial class ItsCrychicVfxStudio : BangDreamInSpire.Scripts.Studio.VfxSt
                 break;
             case OblivionFormMoonVfx moon:
                 moon.ConfigureStage(StageSize(cue.Target));
+                break;
+            case MutsumiPlaylistFreezeVfx freeze:
+                if (StudioPerformArea != null)
+                {
+                    freeze.SetGroups(StudioPerformArea.GetStudioFreezeGroups());
+                }
+                break;
+            case MutsumiGroupActivationVfx activation:
+                if (StudioPerformArea != null)
+                {
+                    activation.SetActive(StudioPerformArea.GetStudioActivationGroups(
+                        PerformChord.C | PerformChord.G));
+                }
                 break;
         }
     }

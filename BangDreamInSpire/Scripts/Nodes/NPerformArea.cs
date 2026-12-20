@@ -67,6 +67,10 @@ public partial class NPerformArea : Control, IPerformArea
     private Tween? _selectionPromptTween;
     private Player? _player;
     private IPerformScheme? _scheme;
+    private Rect2? _studioPreviewHitbox;
+    private Vector2? _studioPreviewItemContainerPosition;
+    private IReadOnlyList<string>? _studioPreviewTitles;
+    private bool _isStudioPreview;
 
     private readonly List<NPerformItem> _items = [];
     private readonly List<NPerformItem> _pendingEntranceSlots = [];
@@ -133,9 +137,42 @@ public partial class NPerformArea : Control, IPerformArea
         _scheme = scheme;
     }
 
+    /// <summary>给 Studio 注入正式槽位布局所需的命中框与示例标题。</summary>
+    public void ConfigureStudioPreview(Rect2 hitbox, Vector2 itemContainerPosition, IReadOnlyList<string> titles)
+    {
+        _isStudioPreview = true;
+        _studioPreviewHitbox = hitbox;
+        _studioPreviewItemContainerPosition = itemContainerPosition;
+        _studioPreviewTitles = titles;
+
+        if (_itemContainer != null)
+        {
+            _itemContainer.Position = itemContainerPosition;
+            ApplyLayoutImmediately();
+            ApplyPreviewTitles();
+        }
+    }
+
+    /// <summary>供 Studio 让独立时间轴特效复用正式槽位几何。</summary>
+    public IReadOnlyList<PerformRowGroup> GetStudioFreezeGroups() => BuildFreezeGroups();
+
+    /// <summary>供 Studio 让独立时间轴特效复用正式激活几何。</summary>
+    public IReadOnlyList<PerformActivationGroup> GetStudioActivationGroups(PerformChord groups)
+    {
+        var previous = _activatedGroups;
+        _activatedGroups = groups;
+        var states = BuildActivationStates();
+        _activatedGroups = previous;
+        return states;
+    }
+
     public override void _Ready()
     {
         _itemContainer = GetNode<Control>("%ItemContainer");
+        if (_studioPreviewItemContainerPosition is { } previewPosition)
+        {
+            _itemContainer.Position = previewPosition;
+        }
         _hint = GetNode<TextureRect>("%Hint");
         _selectionPrompt = GetNode<PanelContainer>("%SelectionPrompt");
         _selectionTitle = GetNode<Label>("%SelectionTitle");
@@ -150,6 +187,7 @@ public partial class NPerformArea : Control, IPerformArea
 
         Visible = _slotCount > 0;
         EnsureSlotCount();
+        ApplyPreviewTitles();
         ApplyItemScale();
         ApplyLayoutImmediately();
         SetProcess(false);
@@ -875,6 +913,11 @@ public partial class NPerformArea : Control, IPerformArea
             item.Modulate = _isFrozen ? baseModulate * FrozenSlotTint : baseModulate;
         }
 
+        if (_isStudioPreview)
+        {
+            return;
+        }
+
         if (!_isFrozen)
         {
             if (_freezeVfx != null && GodotObject.IsInstanceValid(_freezeVfx.View))
@@ -1209,6 +1252,19 @@ public partial class NPerformArea : Control, IPerformArea
             slot.Model = null;
             slot.QueueFree();
         }
+
+        ApplyPreviewTitles();
+    }
+
+    private void ApplyPreviewTitles()
+    {
+        if (_studioPreviewTitles == null) return;
+
+        for (var index = 0; index < _items.Count; index++)
+        {
+            var title = index < _studioPreviewTitles.Count ? _studioPreviewTitles[index] : null;
+            _items[index].SetPreviewTitle(title);
+        }
     }
 
     private Task AnimatePendingSlotEntrances()
@@ -1393,6 +1449,11 @@ public partial class NPerformArea : Control, IPerformArea
 
     private float GetHitboxBottomY()
     {
+        if (_studioPreviewHitbox is { } previewHitbox)
+        {
+            return previewHitbox.End.Y;
+        }
+
         var creatureNode = _player?.Creature.GetCreatureNode();
         return creatureNode == null
             ? 0f
@@ -1408,12 +1469,22 @@ public partial class NPerformArea : Control, IPerformArea
 
     private float GetHitboxLeftX()
     {
+        if (_studioPreviewHitbox is { } previewHitbox)
+        {
+            return previewHitbox.Position.X;
+        }
+
         var creatureNode = _player?.Creature.GetCreatureNode();
         return creatureNode == null ? 0f : ToContainerPoint(creatureNode.Hitbox.GlobalPosition).X;
     }
 
     private float GetHitboxRightX()
     {
+        if (_studioPreviewHitbox is { } previewHitbox)
+        {
+            return previewHitbox.End.X;
+        }
+
         var creatureNode = _player?.Creature.GetCreatureNode();
         return creatureNode == null
             ? 0f
@@ -1422,6 +1493,11 @@ public partial class NPerformArea : Control, IPerformArea
 
     private float GetHitboxTopY()
     {
+        if (_studioPreviewHitbox is { } previewHitbox)
+        {
+            return previewHitbox.Position.Y;
+        }
+
         var creatureNode = _player?.Creature.GetCreatureNode();
         return creatureNode == null ? 0f : ToContainerPoint(creatureNode.Hitbox.GlobalPosition).Y;
     }

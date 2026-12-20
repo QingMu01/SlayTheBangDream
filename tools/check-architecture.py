@@ -17,6 +17,8 @@ CORE_SCRIPTS = f"{CORE}/Scripts"
 ALLOWLIST: dict[str, str] = {
     # --- 内容模组对核心 Nodes 的残留（待抽 VFX/商人 UI 契约） ---
     "ItsCrychic/Scripts/Nodes/MegaScripts/CrychicMerchant.cs": "继承核心商人 UI 基类",
+    "ItsCrychic/Scripts/Studio/StudioPerformArea.cs": "Studio 复用正式歌单布局节点",
+    "ItsCrychic/Scripts/Studio/StudioPerformItem.cs": "Studio 复用正式歌单槽位节点",
     # --- 核心机制对 Nodes 的残留（待抽 VFX 工厂/UI 桥） ---
     "BangDreamInSpire/Scripts/Mechanics/ExtraDeck/ExtraCardMerchantManager.cs": "商人库存 UI 直接操作节点",
     "BangDreamInSpire/Scripts/Mechanics/Lingered/LingeredOrbitManager.cs": "环绕资源预览 VFX",

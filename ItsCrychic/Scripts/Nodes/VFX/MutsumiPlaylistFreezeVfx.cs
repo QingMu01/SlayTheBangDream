@@ -8,7 +8,7 @@ using MegaCrit.Sts2.Core.Helpers;
 
 namespace ItsCrychic.Scripts.Nodes.VFX;
 
-/// <summary>歌单冻结提线效果。每列共用外侧提线以避开行与角色，行旋转由
+/// <summary>歌单冻结提线效果。控制横木在列外侧悬起，每行由独立吊线固定，行旋转由
 /// NPerformArea 负责。几何统一使用 ItemContainer 局部坐标与斜切四边形，
 /// 提线层级低于分组激活角标。</summary>
 [Tool]
@@ -21,53 +21,48 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
     private const float FadeInDuration = 0.25f;
     private const float FadeOutDuration = 0.30f;
 
-    /// <summary>冻结事件总长：垂线 → 逐行挂上 → 冷光扫过，之后转入常驻。</summary>
-    private const float ShowEventDuration = 0.50f;
+    /// <summary>冻结事件总长，覆盖控制横木落下、逐行挂线与封印冷光。</summary>
+    private const float ShowEventDuration = 0.58f;
 
-    /// <summary>提线板与提线自上而下垂下的时长。</summary>
-    private const float DropDuration = 0.12f;
+    /// <summary>控制横木落到歌单上方的时长。</summary>
+    private const float DropDuration = 0.16f;
 
-    /// <summary>吊线开始挂上的时刻、逐行间隔与单行挂上时长。</summary>
-    private const float HookStart = 0.10f;
+    /// <summary>逐行吊线开始出现的时刻、间隔与单行时长。</summary>
+    private const float HookStart = 0.12f;
 
-    private const float HookStagger = 0.03f;
+    private const float HookStagger = 0.035f;
 
-    private const float HookDuration = 0.10f;
+    private const float HookDuration = 0.12f;
 
-    /// <summary>冷光带自上而下扫过两列的起止时刻。</summary>
-    private const float SweepStart = 0.30f;
+    /// <summary>封印冷光自上而下扫过两列的起止时刻。</summary>
+    private const float SweepStart = 0.38f;
 
-    private const float SweepDuration = 0.20f;
+    private const float SweepDuration = 0.18f;
 
-    private const float WireAlpha = 0.85f;
-    private const float TieAlpha = 0.70f;
+    private const float WireAlpha = 0.90f;
+    private const float TieAlpha = 0.78f;
     private const float KnotAlpha = 0.75f;
-    private const float RimAlpha = 0.12f;
-    private const float FilmAlpha = 0.16f;
+    private const float RimAlpha = 0.18f;
+    private const float FilmAlpha = 0.24f;
     private const float WireWidth = 2.6f;
     private const float TieWidth = 1.8f;
     private const float KnotSize = 5f;
     private const float BreathPeriod = 1.8f;
 
-    /// <summary>提线板：每根提线顶端一块横木，让提线「从上面垂下来」而不是凭空一条光。</summary>
-    private const float BarWidth = 64f;
+    /// <summary>控制横木与列外缘的关系，保证吊线从歌单外侧斜入。</summary>
+    private const float BarWidth = 78f;
 
     private const float BarHeight = 7f;
 
-    private const float BarAboveTop = 40f;
+    private const float BarAboveTop = 38f;
 
-    /// <summary>提线板上方留一小段线头，不再渐隐到画外。</summary>
-    private const float WireStubAbove = 18f;
+    /// <summary>控制横木上方的悬挂线长度。</summary>
+    private const float ControllerTether = 46f;
 
-    /// <summary>提线下端收尾。</summary>
-    private const float WireFadeBelow = 14f;
-
-    /// <summary>提线与列外缘的间距，需避开标题色带。</summary>
-    private const float WireOffset = 18f;
+    /// <summary>控制横木相对列外缘的偏移，需避开标题色带。</summary>
+    private const float ControllerOffset = 20f;
 
     private const float TieInset = 3.5f;
-
-    private const float TieDrop = 11f;
 
     /// <summary>下滑高光的长度与周期。</summary>
     private const float ShimmerLength = 40f;
@@ -82,8 +77,9 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
     private static readonly Color WireColor = new("#ded8f6");
     private static readonly Color TieColor = new("#f2eeff");
     private static readonly Color KnotColor = new("#efeaff");
-    private static readonly Color FilmColor = new("#b9a6ff");
+    private static readonly Color FilmColor = new("#7e8fc5");
     private static readonly Color BarColor = new("#2A2140");
+    private static readonly Color SealColor = new("#e8e3ff");
 
     /// <summary>暗色描边保证浅色背景上的轮廓可读。</summary>
     private static readonly Color CordShadowColor = new("#0a0812");
@@ -233,31 +229,30 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
         DrawColumn(mirrored: true, shimmerPhase: 0.5f, breath);
     }
 
-    /// <summary>绘制单列覆膜、提线与吊线。</summary>
+    /// <summary>绘制单列封印、控制横木与逐行吊线。</summary>
     private void DrawColumn(bool mirrored, float shimmerPhase, float breath)
     {
         var hasRows = false;
         var top = float.MaxValue;
-        var bottom = float.MinValue;
         var outer = mirrored ? float.MinValue : float.MaxValue;
+        _columnRows.Clear();
 
         foreach (var group in _groups)
         {
             if (group.Mirrored != mirrored) continue;
             foreach (var row in group.Rows)
             {
+                _columnRows.Add(row);
                 var rect = row.Rect;
                 if (!hasRows)
                 {
                     top = rect.Position.Y;
-                    bottom = rect.End.Y;
                     outer = OuterEdgeX(rect, mirrored);
                     hasRows = true;
                     continue;
                 }
 
                 top = Mathf.Min(top, rect.Position.Y);
-                bottom = Mathf.Max(bottom, rect.End.Y);
                 // 行宽不一，提线取同列最外缘。
                 outer = mirrored
                     ? Mathf.Max(outer, OuterEdgeX(rect, mirrored))
@@ -267,37 +262,26 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
 
         if (!hasRows) return;
 
-        var wireX = mirrored ? outer + WireOffset : outer - WireOffset;
+        var controllerX = mirrored ? outer + ControllerOffset : outer - ControllerOffset;
+        var barY = top - BarAboveTop;
         var alpha = Mathf.Lerp(0.88f, 1f, breath);
 
-        // 事件进度：垂线 → 逐行挂上 → 冷光扫过。播完后三个量都停在末值。
         var drop = EaseOutCubic(Mathf.Clamp(_showTime / DropDuration, 0f, 1f));
         var sweep = Mathf.Clamp((_showTime - SweepStart) / SweepDuration, 0f, 1f);
 
-        var order = 0;
-        foreach (var group in _groups)
+        for (var order = 0; order < _columnRows.Count; order++)
         {
-            if (group.Mirrored != mirrored) continue;
-            foreach (var row in group.Rows)
-            {
-                var hook = Mathf.Clamp((_showTime - HookStart - order * HookStagger) / HookDuration, 0f, 1f);
-                DrawRowFilm(row, mirrored, alpha, hook, sweep);
-                order++;
-            }
+            var hook = Mathf.Clamp((_showTime - HookStart - order * HookStagger) / HookDuration, 0f, 1f);
+            DrawRowFilm(_columnRows[order], mirrored, alpha, hook, sweep);
         }
 
-        DrawWire(wireX, top, bottom, alpha, shimmerPhase, drop);
+        DrawController(controllerX, barY, alpha, shimmerPhase, drop);
 
-        order = 0;
-        foreach (var group in _groups)
+        for (var order = 0; order < _columnRows.Count; order++)
         {
-            if (group.Mirrored != mirrored) continue;
-            foreach (var row in group.Rows)
-            {
-                var hook = Mathf.Clamp((_showTime - HookStart - order * HookStagger) / HookDuration, 0f, 1f);
-                DrawRowTie(row, mirrored, wireX, alpha, hook);
-                order++;
-            }
+            var hook = Mathf.Clamp((_showTime - HookStart - order * HookStagger) / HookDuration, 0f, 1f);
+            DrawRowTie(_columnRows[order], mirrored, controllerX, barY, alpha, drop, hook, order,
+                _columnRows.Count);
         }
     }
 
@@ -342,46 +326,64 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
                 PerformRowShape.Fill(this, rect, mirrored, row.Tilt,
                     new Color(TieColor, 0.34f * band * _fade), _quadBuffer);
         }
+
+        DrawDisabledSeal(row, mirrored, breathScale * hook);
     }
 
-    /// <summary>绘制提线板、自上而下的提线与下滑高光；drop 是垂下进度。</summary>
-    private void DrawWire(float x, float top, float bottom, float breath, float shimmerPhase, float drop)
+    /// <summary>每行保留一枚冷色禁用印记，让歌单 UI 直接读出已封存。</summary>
+    private void DrawDisabledSeal(PerformRow row, bool mirrored, float alpha)
+    {
+        if (alpha <= 0.001f) return;
+
+        PerformRowShape.GetCorners(row.Rect, mirrored, row.Tilt, _quadBuffer);
+        var center = (_quadBuffer[0] + _quadBuffer[1] + _quadBuffer[2] + _quadBuffer[3]) * 0.25f;
+        var innerDirection = mirrored
+            ? (_quadBuffer[0] - _quadBuffer[1]).Normalized()
+            : (_quadBuffer[1] - _quadBuffer[0]).Normalized();
+        var sealCenter = center + innerDirection * Mathf.Min(22f, row.Rect.Size.X * 0.18f);
+        var normal = innerDirection.Rotated(Mathf.Pi * 0.5f);
+        var radius = 8.5f;
+        var pulse = 0.92f + 0.08f * Mathf.Sin(_time * Mathf.Tau / BreathPeriod);
+        var sealAlpha = alpha * pulse;
+
+        DrawCircle(sealCenter, radius + 2.5f, new Color(CordShadowColor, sealAlpha * 0.72f));
+        DrawCircle(sealCenter, radius, new Color(BarColor, sealAlpha * 0.95f));
+        DrawArc(sealCenter, radius, 0f, Mathf.Tau, 16,
+            new Color(SealColor, sealAlpha), 1.5f, true);
+
+        var diagonalA = (innerDirection + normal).Normalized() * 4.5f;
+        var diagonalB = (innerDirection - normal).Normalized() * 4.5f;
+        DrawLineGlow(sealCenter - diagonalA, sealCenter + diagonalA,
+            SealColor, 1.5f, sealAlpha * 0.95f, cord: true);
+        DrawLineGlow(sealCenter - diagonalB, sealCenter + diagonalB,
+            SealColor, 1.5f, sealAlpha * 0.95f, cord: true);
+    }
+
+    /// <summary>控制横木与悬挂线是整列的共同来源，行吊线保持独立。</summary>
+    private void DrawController(float x, float barY, float breath, float shimmerPhase, float drop)
     {
         var alpha = WireAlpha * _fade * breath;
         if (alpha <= 0.001f) return;
 
-        var barY = top - BarAboveTop;
-        // 垂线：从提线板位置自上而下落到最终高度。
-        var landedBarY = Mathf.Lerp(barY - 120f, barY, drop);
+        var landedBarY = Mathf.Lerp(barY - 96f, barY, drop);
+        var tetherTop = landedBarY - ControllerTether;
 
-        DrawLineGlow(new Vector2(x, landedBarY - WireStubAbove), new Vector2(x, landedBarY),
+        DrawLineGlow(new Vector2(x, tetherTop), new Vector2(x, landedBarY),
             WireColor, WireWidth, alpha * drop, cord: true);
-        DrawLineGlow(new Vector2(x, landedBarY), new Vector2(x, bottom), WireColor, WireWidth, alpha, cord: true);
-
-        const int tailSteps = 2;
-        for (var i = 0; i < tailSteps; i++)
-        {
-            var t0 = i / (float)tailSteps;
-            var t1 = (i + 1) / (float)tailSteps;
-            DrawLineGlow(
-                new Vector2(x, Mathf.Lerp(bottom, bottom + WireFadeBelow, t0)),
-                new Vector2(x, Mathf.Lerp(bottom, bottom + WireFadeBelow, t1)),
-                WireColor, WireWidth, alpha * Mathf.Lerp(0.55f, 0.05f, t1), cord: true);
-        }
-
+        DrawKnot(x, landedBarY, KnotAlpha * _fade * breath * drop);
         DrawBar(x, landedBarY, alpha * drop);
 
         var progress = Mathf.PosMod(_time / ShimmerPeriod + shimmerPhase, 1f);
         var shimmerAlpha = alpha * 0.30f * Mathf.Sin(progress * Mathf.Pi);
         if (shimmerAlpha <= 0.001f) return;
 
-        var mid = Mathf.Lerp(barY, bottom + WireFadeBelow, progress);
+        var mid = Mathf.Lerp(tetherTop, landedBarY, progress);
         var half = ShimmerLength * 0.5f;
         DrawLineGlow(new Vector2(x, mid - half), new Vector2(x, mid + half),
             TieColor, WireWidth * 1.8f, shimmerAlpha);
     }
 
-    /// <summary>提线板：深紫横木 + 冷白亮边，给提线一个来处。</summary>
+    /// <summary>控制横木的暗底与亮边让吊线有明确的共同支点。</summary>
     private void DrawBar(float x, float y, float alpha)
     {
         if (alpha <= 0.001f) return;
@@ -394,10 +396,15 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
         DrawLine(new Vector2(rect.Position.X, rect.Position.Y + 0.7f),
             new Vector2(rect.End.X, rect.Position.Y + 0.7f),
             new Color(TieColor, alpha * 0.9f), 1.2f, true);
+        DrawCircle(new Vector2(x - BarWidth * 0.36f, y + BarHeight * 0.5f), 2.7f,
+            new Color(TieColor, alpha * 0.9f));
+        DrawCircle(new Vector2(x + BarWidth * 0.36f, y + BarHeight * 0.5f), 2.7f,
+            new Color(TieColor, alpha * 0.9f));
     }
 
-    /// <summary>绘制斜向吊线与环结，钩点跟随斜切顶边；hook 是本行挂上进度。</summary>
-    private void DrawRowTie(PerformRow row, bool mirrored, float wireX, float breath, float hook)
+    /// <summary>每行单独接到控制横木，避免整列读成一根侧边框。</summary>
+    private void DrawRowTie(PerformRow row, bool mirrored, float controllerX, float barY, float breath,
+        float drop, float hook, int order, int rowCount)
     {
         if (hook <= 0f) return;
 
@@ -414,15 +421,23 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
             hookPoint = pivot + (hookPoint - pivot).Rotated(angle);
         }
 
-        // 吊线从提线往钩点长过去：挂上是一个动作，不是一起出现。
-        var anchor = new Vector2(wireX, hookPoint.Y - TieDrop);
+        var attachment = GetBarAttachment(controllerX, mirrored, order, rowCount);
+        var anchor = new Vector2(attachment, barY + BarHeight * 0.5f);
         var tip = anchor.Lerp(hookPoint, EaseOutCubic(hook));
-        var alpha = TieAlpha * _fade * breath;
+        var alpha = TieAlpha * _fade * breath * drop;
         DrawLineGlow(anchor, tip, TieColor, TieWidth, alpha, cord: true);
 
-        // 挂上的那一下闪一次冷白。
         var flash = 1f - Mathf.Clamp((hook - 0.7f) / 0.3f, 0f, 1f);
         DrawKnot(tip.X, tip.Y, KnotAlpha * _fade * breath * hook, flash);
+    }
+
+    private static float GetBarAttachment(float controllerX, bool mirrored, int order, int rowCount)
+    {
+        if (rowCount <= 1) return controllerX;
+
+        var normalized = order / (float)(rowCount - 1);
+        if (mirrored) normalized = 1f - normalized;
+        return controllerX + Mathf.Lerp(-BarWidth * 0.34f, BarWidth * 0.34f, normalized);
     }
 
     /// <summary>静态发光参数，避免逐帧分配。</summary>
@@ -434,6 +449,7 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
     private readonly Vector2[] _segmentBuffer = new Vector2[2];
     private readonly Vector2[] _quadBuffer = new Vector2[4];
     private readonly Vector2[] _outlineBuffer = new Vector2[5];
+    private readonly List<PerformRow> _columnRows = [];
 
     /// <summary>绘制发光线；cord 表示需要暗色底边。</summary>
     private void DrawLineGlow(Vector2 from, Vector2 to, Color color, float width, float alpha, bool cord = false)

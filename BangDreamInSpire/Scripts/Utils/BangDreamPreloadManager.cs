@@ -12,6 +12,7 @@ public static class BangDreamPreloadManager
     private static readonly Lock RegistrationLock = new();
     private static readonly Dictionary<string, string> CustomCommonAssets = new();
     private static readonly Dictionary<string, string> CustomCombatAssets = new();
+    private static readonly Dictionary<PreloadKey, string> StudioSceneOverrides = new();
     private static IReadOnlySet<string> _preparedCombatVisualAssets = new HashSet<string>();
     private static AssetScope _currentScope = AssetScope.MainMenu;
 
@@ -144,6 +145,20 @@ public static class BangDreamPreloadManager
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return PreloadManager.Cache.GetScene(path);
     }
+
+    /// <summary>VFX Studio 可替换节点场景路径，战斗运行时继续使用模组正式场景。</summary>
+    public static void SetStudioSceneOverride(PreloadKey key, string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        StudioSceneOverrides[key] = path;
+    }
+
+    internal static string GetScenePath(PreloadKey key)
+    {
+        return StudioSceneOverrides.GetValueOrDefault(key) ?? SceneAssets[key];
+    }
+
+    internal static bool HasStudioSceneOverride(PreloadKey key) => StudioSceneOverrides.ContainsKey(key);
 
     public static Texture2D GetTexture2D(string path)
     {
@@ -291,14 +306,24 @@ public static class PreloadKeyExtensions
 {
     public static string? GetPath(this PreloadKey key)
     {
-        return BangDreamPreloadManager.SceneAssets.GetValueOrDefault(key);
+        return BangDreamPreloadManager.SceneAssets.ContainsKey(key)
+            ? BangDreamPreloadManager.GetScenePath(key)
+            : null;
     }
 
     public static PackedScene GetScene(this PreloadKey key)
     {
-        var path = BangDreamPreloadManager.SceneAssets.GetValueOrDefault(key);
-        return path != null
-            ? BangDreamPreloadManager.GetScene(path)
-            : throw new ArgumentOutOfRangeException(nameof(key), $"Key {key} not found");
+        if (!BangDreamPreloadManager.SceneAssets.ContainsKey(key))
+        {
+            throw new ArgumentOutOfRangeException(nameof(key), $"Key {key} not found");
+        }
+
+        var path = BangDreamPreloadManager.GetScenePath(key);
+        if (BangDreamPreloadManager.HasStudioSceneOverride(key))
+        {
+            return GD.Load<PackedScene>(path) ?? throw new InvalidOperationException($"无法加载 Studio 场景 {path}");
+        }
+
+        return BangDreamPreloadManager.GetScene(path);
     }
 }

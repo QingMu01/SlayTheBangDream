@@ -140,6 +140,7 @@ public partial class MutsumiGroupActivationVfx : Node2D, IPerformAreaActivationV
     /// <summary>整体重建已激活分组的常驻层。</summary>
     public void SetActive(IReadOnlyList<PerformActivationGroup> states)
     {
+        _previewRows = false;
         _active.Clear();
         foreach (var state in states)
         {

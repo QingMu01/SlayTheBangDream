@@ -1,7 +1,9 @@
 ﻿#if TOOLS
 using System.Text.Json;
+using BangDreamInSpire.Scripts.Interfaces.CharacterAugment;
 using BangDreamInSpire.Scripts.Interfaces.Mechanics;
 using BangDreamInSpire.Scripts.Mechanics.Break;
+using BangDreamInSpire.Scripts.Nodes;
 using BangDreamInSpire.Scripts.Nodes.MegeScript;
 using BangDreamInSpire.Scripts.Nodes.VFX;
 using Godot;
@@ -24,6 +26,9 @@ public partial class VfxStudio : Node2D
     /// <summary>未传预设路径时的默认预设；内容模组 Studio 继承后改为自己的 Studio 目录。</summary>
     protected virtual string DefaultPresetPath => "res://Studio/standard.json";
 
+    /// <summary>内容 Studio 可提供正式演奏方案，让舞台使用真实歌单节点。</summary>
+    protected virtual IPerformScheme? CreateStudioPerformScheme() => null;
+
     public override void _Ready()
     {
         try
@@ -34,7 +39,7 @@ public partial class VfxStudio : Node2D
             foreach (var child in GetChildren())
                 child.ProcessMode = ProcessModeEnum.Pausable;
             _settings = StageSettings.Read(DefaultPresetPath);
-            _layout = new StageLayout(this, _settings);
+            _layout = new StageLayout(this, _settings, CreateStudioPerformScheme());
             foreach (var cue in _settings.Timeline.OrderBy(c => c.At))
             {
                 var create = cue.Clip?.Prepare() ?? LoadFactory(cue.Effect!);
@@ -68,6 +73,8 @@ public partial class VfxStudio : Node2D
     protected Vector2 StagePoint(string name) => _layout.Point(name);
 
     protected Vector2 StageSize(string name) => _layout.Size(name);
+
+    protected NPerformArea? StudioPerformArea => _layout.StudioPerformArea;
 
     protected IEnumerable<(Vector2 Point, Vector2 Size)> StageEnemyTargets => _layout.EnemyTargets;
 
