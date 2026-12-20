@@ -83,9 +83,9 @@ python3 tools/vfx/studio.py check --effect music_equalizer_vfx --set Lifetime=1.
 | `playlist_rows` | 每组显示 1 至 3 行，省略时采用角色方案的初始容量。 |
 | `playlist` | 用全局槽位号指定示例卡，每张提供 `title`，可选 `portrait` 资源路径。C、D、F、G 首槽分别为 1、4、7、10，定位点依次为 `slot0` 至 `slot3`。未填的槽位显示空歌单。 |
 | `mutsumi_playlist_freeze` | 四组同时挂线。使用睦的角色骨架时播放小睦切出、墨缇丝切入与待机。 |
-| `mutsumi_group_activation` | `set.PreviewChords` 指定本次出牌的和弦。C、D、F、G 分别取 1、2、4、8，可相加组合，例如 5 同时解开 C 和 F。舞台累计已解开的组，四组齐备后播放小睦回场。 |
+| `mutsumi_group_activation` | `set.PreviewChords` 指定本次出牌的和弦。C、D、F、G 分别取 1、2、4、8，可相加组合，例如 5 同时解开 C 和 F。舞台累计已解开的组，四组齐备后播放小睦回场。解开的组会回正并移除提线，仍沿用墨缇丝期间的暗色。 |
 
-[mutsumi.json](../ItsCrychic/Studio/mutsumi.json) 用 C、F、D、G 的顺序演示一次完整切换。要改出牌顺序，调整时间轴中的 `PreviewChords`。舞台用事件驱动真实歌单节点，死亡、出牌及复活结算需在战斗中核对。
+[mutsumi.json](../ItsCrychic/Studio/mutsumi.json) 用 C、F、D、G 的顺序演示一次完整切换。要改出牌顺序，调整时间轴中的 `PreviewChords`。舞台用事件驱动真实歌单节点，死亡、出牌及复活结算需在战斗中核对。每组提线的收回节奏会有轻微随机差异，录制时可按一次完整循环观察整体效果。
 
 ## 4. 离线候选
 

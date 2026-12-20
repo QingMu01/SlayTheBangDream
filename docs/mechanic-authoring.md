@@ -313,8 +313,8 @@ public sealed class MyMechanic : IBangDreamMechanic
 | 和弦激活 | `MutsumiSpecialRules.AfterCardPlayed` 读取卡上的和弦，通过 `RequestChordPerform` 在冻结期间调用 `PuppeteerFormManager.ActivateGroups`。多和弦同时解开对应组，重复和弦只计一次。指定槽位和单牌的演奏请求分别按槽位和卡牌所属分组激活。 |
 | 复活 | 生命 = `min(HostMaxHp, PerformManager.Capacity × 2)`（默认四组各 1 → 8）；切回本体、解冻、清空激活位，播 `PuppetSwitchOutTrigger`。 |
 | 形态动作 | 不换场景、不换皮肤：`IPuppeteerCharacter` 给出 `PuppetSwitchInTrigger` / `PuppetSwitchOutTrigger` / `PuppetIdleTrigger` / `PuppetDieTrigger`，角色在自己的 `GenerateAnimator` 里注册（睦为 Spine 的 `Doll_Switchin` / `Doll_SwitchOut` / `Doll_Idle` / `Doll_Die`）。`Doll_Die` 的 `AddAnyState("Dead", ...)` 带条件 `IsPuppetForm(creature)`，因此只在傀儡形态阵亡时生效，条件失败落回通用死亡动作。 |
-| 提线 | `ItsCrychic.RegisterPerformAreaVisuals` 为战斗和内容 Studio 注册同一套表现。`NPerformArea.SetFrozen(true)` 压暗各组歌单，`MutsumiPlaylistFreezeVfx` 用 0.32 秒从上方垂下两根渐隐细线，线头靠近时槽位倾斜。每组独立悬挂，静止后停止逐帧更新。 |
-| 解线 | `NPerformArea.SetActivatedGroups` 让新激活的组回正、恢复亮度。该组的线头从原挂点松脱，0.30 秒内向上收回。`MutsumiGroupActivationVfx` 在 0.36 秒内沿本组顶边扫过和弦色高光。最后一组的收线与小睦回场同时播放。提线和高光均由 Godot 在歌单节点内绘制，颜色取自 `PerformChordColors` 和脚本中的银紫色线材。 |
+| 提线 | `ItsCrychic.RegisterPerformAreaVisuals` 为战斗和内容 Studio 注册同一套表现。`NPerformArea.SetFrozen(true)` 让所有歌单持续保持暗色，`MutsumiPlaylistFreezeVfx` 用 0.32 秒从上方垂下两根渐隐细线，线头靠近时槽位倾斜。每组独立悬挂，静止后停止逐帧更新。 |
+| 解线 | `NPerformArea.SetActivatedGroups` 让新激活的组回正并移除提线，暗色持续到整个傀儡形态解除冻结。该组的两根线从原挂点松脱，等待时间、收线时长和左右线节奏在视觉层轻微随机化。`MutsumiGroupActivationVfx` 在 0.36 秒内沿本组顶边扫过和弦色高光。最后一组的收线与小睦回场同时播放。提线和高光均由 Godot 在歌单节点内绘制，颜色取自 `PerformChordColors` 和脚本中的银紫色线材。 |
 | 调试 | `puppet state` / `puppet kill` / `puppet activate CDFG` / `puppet freeze` / `puppet unfreeze`（`PuppeteerConsoleCmd`）。 |
 
 ## 11. 破绽 / 弱点击破

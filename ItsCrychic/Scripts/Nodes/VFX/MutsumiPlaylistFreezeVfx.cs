@@ -16,7 +16,10 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
     public Node2D View => this;
 
     private const float HangDuration = 0.32f;
-    private const float ReleaseDuration = 0.30f;
+    private const float ReleaseDelayMax = 0.08f;
+    private const float ReleaseDurationMin = 0.26f;
+    private const float ReleaseDurationMax = 0.34f;
+    private const float StrandReleaseDelayMax = 0.07f;
     private static readonly Color Shadow = new("#211628");
     private static readonly Color Silk = new("#e0d6ff");
 
@@ -26,6 +29,11 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
         public float Height;
         public float Hang;
         public float Release;
+        public float ReleaseElapsed;
+        public float ReleaseDelay;
+        public float ReleaseDuration;
+        public float FirstStrandReleaseDelay;
+        public float SecondStrandReleaseDelay;
         public bool Releasing;
     }
 
@@ -76,7 +84,7 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
             _suspensions.TryGetValue(group.Group, out var suspension);
             if (group.Released)
             {
-                if (suspension != null) suspension.Releasing = true;
+                if (suspension != null) BeginRelease(suspension);
                 continue;
             }
 
@@ -93,6 +101,24 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
 
         SetProcess(true);
         QueueRedraw();
+    }
+
+    private static void BeginRelease(Suspension suspension)
+    {
+        if (suspension.Releasing) return;
+
+        suspension.Releasing = true;
+        suspension.Release = 0f;
+        suspension.ReleaseElapsed = 0f;
+        suspension.ReleaseDelay = RandomFloat(0f, ReleaseDelayMax);
+        suspension.ReleaseDuration = RandomFloat(ReleaseDurationMin, ReleaseDurationMax);
+        suspension.FirstStrandReleaseDelay = RandomFloat(0f, StrandReleaseDelayMax);
+        suspension.SecondStrandReleaseDelay = RandomFloat(0f, StrandReleaseDelayMax);
+    }
+
+    private static float RandomFloat(float minimum, float maximum)
+    {
+        return (float)GD.RandRange(minimum, maximum);
     }
 
     private static float ThreadHeight(PerformRowGroup layout, IReadOnlyList<PerformRowGroup> groups)
@@ -132,7 +158,7 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
     {
         _hiding = true;
         foreach (var suspension in _suspensions.Values)
-            suspension.Releasing = true;
+            BeginRelease(suspension);
         SetProcess(true);
     }
 
@@ -143,8 +169,9 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
         {
             if (suspension.Releasing)
             {
-                suspension.Release = Mathf.Min(1f, suspension.Release + (float)delta / ReleaseDuration);
-                animating |= suspension.Release < 1f;
+                suspension.ReleaseElapsed += (float)delta;
+                suspension.Release = ReleaseProgress(suspension, 0f);
+                animating |= !IsReleaseComplete(suspension);
             }
             else
             {
@@ -164,16 +191,45 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
     {
         foreach (var suspension in _suspensions.Values)
         {
-            if (suspension.Release >= 1f) continue;
+            if (IsReleaseComplete(suspension)) continue;
             DrawGroup(suspension);
         }
+    }
+
+    private static float ReleaseProgress(Suspension suspension, float strandDelay)
+    {
+        if (!suspension.Releasing || suspension.ReleaseDuration <= 0f) return 0f;
+
+        return Mathf.Clamp(
+            (suspension.ReleaseElapsed - suspension.ReleaseDelay - strandDelay) /
+            suspension.ReleaseDuration, 0f, 1f);
+    }
+
+    private static float GetStrandRelease(Suspension suspension, Vector2 offset)
+    {
+        var delay = offset.X > 0f
+            ? suspension.FirstStrandReleaseDelay
+            : suspension.SecondStrandReleaseDelay;
+        return ReleaseProgress(suspension, delay);
+    }
+
+    private static bool IsReleaseComplete(Suspension suspension)
+    {
+        return suspension.Releasing &&
+               suspension.Release >= 1f &&
+               GetStrandRelease(suspension, Vector2.Right) >= 1f &&
+               GetStrandRelease(suspension, Vector2.Left) >= 1f;
     }
 
     private void DrawGroup(Suspension suspension)
     {
         var group = suspension.Layout;
         var hang = Mathf.SmoothStep(0f, 0.84f, suspension.Hang);
-        var release = suspension.Release;
+        var release = Mathf.Max(
+            suspension.Release,
+            Mathf.Max(
+                GetStrandRelease(suspension, Vector2.Right),
+                GetStrandRelease(suspension, Vector2.Left)));
         var tension = hang * (1f - Mathf.SmoothStep(0f, 0.84f, release));
         var opacity = hang * (1f - Mathf.SmoothStep(0.15f, 0.85f, release));
         var previousLeft = Vector2.Zero;
@@ -223,9 +279,9 @@ public partial class MutsumiPlaylistFreezeVfx : Node2D, IPerformAreaFreezeVisual
 
     private void DrawStrand(Vector2 attach, Vector2 offset, Suspension suspension, float opacity)
     {
-        var delay = offset.X > 0f ? 0f : 0.12f;
-        var extend = Mathf.SmoothStep(delay, 0.86f + delay, suspension.Hang);
-        var retract = Mathf.SmoothStep(delay, 0.90f + delay, suspension.Release);
+        var hangDelay = offset.X > 0f ? 0f : 0.12f;
+        var extend = Mathf.SmoothStep(hangDelay, 0.86f + hangDelay, suspension.Hang);
+        var retract = Mathf.SmoothStep(0f, 0.90f, GetStrandRelease(suspension, offset));
         var length = extend * (1f - retract);
         if (length <= 0.001f) return;
 

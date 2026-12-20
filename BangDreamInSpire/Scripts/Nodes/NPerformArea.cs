@@ -221,7 +221,7 @@ public partial class NPerformArea : Control, IPerformArea
         ApplyLayoutImmediately(newlyActivated);
     }
 
-    private bool IsSlotFrozen(int slotIndex)
+    private bool IsSlotHanging(int slotIndex)
     {
         if (!_isFrozen) return false;
         if (_activatedGroups == PerformChord.None || _scheme == null) return true;
@@ -866,7 +866,7 @@ public partial class NPerformArea : Control, IPerformArea
 
             var item = _items[slotIndex - 1];
             item.Position = GetItemPosition(slotIndex);
-            item.SetHangTilt(IsSlotFrozen(slotIndex) ? PerformHangStyle.TiltRadians(slotIndex) : 0f);
+            item.SetHangTilt(IsSlotHanging(slotIndex) ? PerformHangStyle.TiltRadians(slotIndex) : 0f);
         }
     }
 
@@ -901,7 +901,7 @@ public partial class NPerformArea : Control, IPerformArea
         {
             var item = _items[index];
             var original = GetSlotBaseModulate(item);
-            item.Modulate = IsSlotFrozen(index + 1) ? original * FrozenSlotTint : original;
+            item.Modulate = _isFrozen ? original * FrozenSlotTint : original;
         }
 
         if (!_isFrozen)
@@ -1240,7 +1240,7 @@ public partial class NPerformArea : Control, IPerformArea
             _ => new Vector2(approach, bottom - ItemHeight / 2f - stack)
         };
 
-        return IsSlotFrozen(slotIndex)
+        return IsSlotHanging(slotIndex)
             ? basePosition + PerformHangStyle.Offset(slotIndex, IsMirroredCorner(anchor.Corner))
             : basePosition;
     }
@@ -1260,7 +1260,7 @@ public partial class NPerformArea : Control, IPerformArea
     private void ApplySlotScale(NPerformItem item, int slotIndex)
     {
         item.ApplyLayoutScale(_itemScale, IsMirroredCorner(GetCorner(slotIndex)));
-        item.SetHangTilt(IsSlotFrozen(slotIndex) ? PerformHangStyle.TiltRadians(slotIndex) : 0f);
+        item.SetHangTilt(IsSlotHanging(slotIndex) ? PerformHangStyle.TiltRadians(slotIndex) : 0f);
     }
 
     /// <summary>按演奏方案返回槽位颜色。</summary>
