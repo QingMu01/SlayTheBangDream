@@ -40,6 +40,8 @@ public sealed record Cue
     public int? Echoes { get; init; }
 }
 
+internal sealed record PlaylistCard(string Title, string? Portrait);
+
 internal sealed record StageSettings
 {
     public string Background { get; init; } = "res://images/rooms/overgrowth/overgrowth_00.png";
@@ -48,6 +50,8 @@ internal sealed record StageSettings
     public bool Guides { get; init; }
     public bool Loop { get; init; } = true;
     public int FixedFps { get; init; }
+    public int? PlaylistRows { get; init; }
+    public Dictionary<int, PlaylistCard> Playlist { get; init; } = [];
     public double Duration { get; init; } = 2.5;
     public double Speed { get; init; } = 1;
     public string[] Hide { get; init; } = [];

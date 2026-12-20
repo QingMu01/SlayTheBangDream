@@ -1,9 +1,6 @@
 #if TOOLS
-using BangDreamInSpire.Scripts.Enums;
 using BangDreamInSpire.Scripts.Interfaces.CharacterAugment;
 using BangDreamInSpire.Scripts.Nodes;
-using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Models;
 using Godot;
 
 namespace BangDreamInSpire.Scripts.Studio;
@@ -17,12 +14,9 @@ internal sealed class StageLayout
     private readonly Node2D _world;
     private readonly Node2D _ui;
     private readonly Node2D _guides;
-    private readonly IPerformScheme? _performScheme;
-    private NPerformArea? _performArea;
 
     public StageLayout(Node2D stage, StageSettings settings, IPerformScheme? performScheme)
     {
-        _performScheme = performScheme;
         _world = stage.GetNode<Node2D>("CombatSceneContainer");
         _world.Scale = Vector2.One * settings.Zoom;
         _world.Position = Center * (1 - settings.Zoom) + settings.Offset;
@@ -52,7 +46,7 @@ internal sealed class StageLayout
         AddActor("player", settings.Player, _layers["player"], true);
         for (var i = 0; i < settings.Enemies.Length; i++)
             AddActor($"enemy{i}", settings.Enemies[i], _layers["enemies"], false);
-        AddHud();
+        AddHud(settings, performScheme);
         _guides.Visible = settings.Guides;
         foreach (var layer in settings.Hide)
             _layers[layer].Hide();
@@ -61,7 +55,8 @@ internal sealed class StageLayout
     public IEnumerable<(Vector2 Point, Vector2 Size)> EnemyTargets =>
         _sizes.Keys.Where(id => id != "player").Select(id => (Point(id), Size(id)));
 
-    public NPerformArea? StudioPerformArea => _performArea;
+    public NPerformArea? StudioPerformArea { get; private set; }
+    public GodotObject? PlayerAnimationState { get; private set; }
 
     public Vector2 Size(string name) => _sizes.GetValueOrDefault(name.Split('.')[0]);
     public Node2D Layer(string name) => _layers[name];
@@ -94,7 +89,9 @@ internal sealed class StageLayout
             spine.Set("skeleton_data_res", GD.Load<Resource>(actor.Skeleton) ??
                 throw new ArgumentException($"无法加载 {actor.Skeleton}"));
             root.AddChild(spine);
-            spine.Call("get_animation_state").AsGodotObject().Call("set_animation", actor.Animation, true);
+            var animationState = spine.Call("get_animation_state").AsGodotObject();
+            animationState.Call("set_animation", actor.Animation, true);
+            if (player) PlayerAnimationState = animationState;
         }
 
         // UI 和特效共享世界坐标，隐藏模型时依然可以检查落点。
@@ -123,7 +120,7 @@ internal sealed class StageLayout
         GD.Print($"[studio] {id} spawn={point} bounds={bounds}");
     }
 
-    private void AddHud()
+    private void AddHud(StageSettings settings, IPerformScheme? scheme)
     {
         const string combat = "res://images/packed/combat_ui/";
         Sprite(_ui, "res://images/packed/common_ui/card/energy_ironclad.png", new(104, 828), new(124, 124));
@@ -138,9 +135,9 @@ internal sealed class StageLayout
             Sprite(_layers["hand"], "res://images/events/crystal_sphere/crystal_sphere_card_back.png", pos,
                 new(196, 270)).Rotation = i * 0.097f;
         }
-        if (_performScheme != null)
+        if (scheme != null)
         {
-            AddRealPerformArea(_performScheme);
+            AddRealPerformArea(scheme, settings);
             return;
         }
 
@@ -154,22 +151,29 @@ internal sealed class StageLayout
         }
     }
 
-    private void AddRealPerformArea(IPerformScheme scheme)
+    private void AddRealPerformArea(IPerformScheme scheme, StageSettings settings)
     {
         var area = NPerformArea.Create(null);
-        _performArea = area;
+        StudioPerformArea = area;
         area.Name = "StudioPerformArea";
-        area.Position = Center;
+        area.Position = Point("player.center");
         area.MouseFilter = Control.MouseFilterEnum.Ignore;
-        _layers["slots"].AddChild(area);
-
-        var titles = Enumerable.Range(1, scheme.TotalSlotCount)
-            .Select(index => $"曲目 {index}")
-            .ToArray();
+        var size = settings.Player.Size * settings.Player.Scale * settings.Zoom;
         area.SubmitScheme(scheme);
-        area.ConfigureStudioPreview(new Rect2(-160f, -150f, 320f, 300f), Vector2.Zero, titles);
-        area.SyncSlots(scheme.TotalSlotCount, Enumerable.Range(1, scheme.TotalSlotCount).ToArray());
-        area.SetFrozen(true);
+        area.ConfigureStudioPreview(new Rect2(-size * 0.5f, size));
+        var slots = scheme.Groups.SelectMany(group => Enumerable.Range(group.BaseSlotIndex,
+            Math.Clamp(settings.PlaylistRows ?? group.DefaultSlots, 1, group.MaxSlots))).ToArray();
+        area.SyncSlots(scheme.TotalSlotCount, slots);
+        _layers["slots"].AddChild(area);
+        foreach (var (index, card) in settings.Playlist)
+        {
+            var portrait = card.Portrait != null && ResourceLoader.Exists(card.Portrait)
+                ? GD.Load<Texture2D>(card.Portrait) : null;
+            area.GetStudioSlot(index).SetStudioCard(card.Title, portrait);
+        }
+        for (var i = 0; i < scheme.Groups.Count; i++)
+            _anchors[$"slot{i}"] = area.GetStudioSlot(scheme.Groups[i].BaseSlotIndex).GetSlotGlobalCenter();
+        GD.Print($"[studio] {area.Name} center={area.Position} slots=[{string.Join(",", slots)}]");
     }
 
     private static Sprite2D Sprite(Node parent, string path, Vector2 point, Vector2 size)

@@ -53,7 +53,6 @@ public partial class NPerformItem : NClickableControl, IPerformSlot
     private NCard? _card;
     private NPerformArea? _parent;
     private CardModel? _cardModel;
-    private string? _previewTitle;
 
     private ColorRect? _background;
     private Control? _cardContainer;
@@ -84,6 +83,7 @@ public partial class NPerformItem : NClickableControl, IPerformSlot
     private Tween? _fadeOutTween;
     private Tween? _hintHighlightTween;
     private Tween? _cardEnterTween;
+    private Tween? _hangTween;
     private Tween? _portraitRevealTween;
     private Tween? _selectionTween;
 
@@ -143,6 +143,7 @@ public partial class NPerformItem : NClickableControl, IPerformSlot
     public override void _Ready()
     {
         _holder = GetNode<Control>("%Holder");
+        _holder.Rotation = HangTilt;
         _background = GetNode<ColorRect>("%Background");
         _cardContainer = GetNode<Control>("Holder/MarginContainer");
         _cardPortrait = GetNode<TextureRect>("%Portrait");
@@ -204,6 +205,7 @@ public partial class NPerformItem : NClickableControl, IPerformSlot
         _fadeOutTween?.Kill();
         _hintHighlightTween?.Kill();
         _cardEnterTween?.Kill();
+        _hangTween?.Kill();
         _portraitRevealTween?.Kill();
 
         _selectionTween?.Kill();
@@ -510,7 +512,7 @@ public partial class NPerformItem : NClickableControl, IPerformSlot
 
         if (_cardTitle != null)
         {
-            _cardTitle.Text = _previewTitle ?? Model?.Title ?? string.Empty;
+            _cardTitle.Text = Model?.Title ?? string.Empty;
         }
 
         UpdateAdaptiveWidth();
@@ -556,15 +558,15 @@ public partial class NPerformItem : NClickableControl, IPerformSlot
         ApplySlotColor();
     }
 
-    /// <summary>供 Studio 展示真实槽位节点，战斗中的卡牌标题优先级不受影响。</summary>
-    public void SetPreviewTitle(string? title)
+#if TOOLS
+    internal void SetStudioCard(string title, Texture2D? portrait)
     {
-        _previewTitle = title;
-        if (_cardTitle == null) return;
-
-        _cardTitle.Text = _previewTitle ?? Model?.Title ?? string.Empty;
+        if (_cardTitle == null || _cardPortrait == null) return;
+        _cardTitle.Text = title;
+        if (portrait != null) _cardPortrait.Texture = portrait;
         UpdateAdaptiveWidth();
     }
+#endif
 
     private void ApplySlotColor()
     {
@@ -642,11 +644,25 @@ public partial class NPerformItem : NClickableControl, IPerformSlot
     /// <summary>冻结悬挂倾角。</summary>
     public float HangTilt { get; private set; }
 
-    /// <summary>旋转无缩放的 Holder，避免镜像根节点的 PivotOffset 引起平移。</summary>
-    public void SetHangTilt(float radians)
+    /// <summary>提线需要提前拿到目标倾角，实际歌单在线头靠近时才倾斜。</summary>
+    public void SetHangTilt(float radians, bool immediately = false)
     {
+        if (!immediately && HangTilt == radians) return;
         HangTilt = radians;
-        if (_holder != null) _holder.Rotation = radians;
+        if (_holder == null) return;
+
+        _hangTween?.Kill();
+        if (immediately || !IsVisibleInTree())
+        {
+            _holder.Rotation = radians;
+            return;
+        }
+
+        _hangTween = CreateTween();
+        _hangTween.TweenProperty(_holder, "rotation", radians, 0.14f)
+            .SetDelay(radians == 0f ? 0f : 0.14f)
+            .SetTrans(Tween.TransitionType.Quad)
+            .SetEase(Tween.EaseType.Out);
     }
 
     /// <summary>支点为 Holder 本地坐标的外上角。</summary>

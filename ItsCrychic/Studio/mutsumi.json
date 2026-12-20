@@ -1,9 +1,27 @@
 {
-  "duration": 3.0,
-  "background": "#2b2638",
-  "hide": ["hand"],
+  "duration": 8.4,
+  "hide": ["bars"],
+  "player": {
+    "position": [448, 700],
+    "size": [320, 300],
+    "hitbox_offset": [-140, -280],
+    "spawn": [0, -120],
+    "skeleton": "res://ItsCrychic/themes/default_mutsumi.tres",
+    "animation": "Idle",
+    "visual_scale": 0.75,
+    "visual_offset": [0, 0]
+  },
+  "playlist": {
+    "1": {"title": "双月", "portrait": "res://ItsCrychic/images/card_portraits/FutatsuNoTsuki.png"},
+    "4": {"title": "黑色生日", "portrait": "res://ItsCrychic/images/card_portraits/BlackBirthday.png"},
+    "7": {"title": "假面舞会的邀约", "portrait": "res://ItsCrychic/images/card_portraits/MasqueradeRhapsodyRequest.png"},
+    "10": {"title": "Ave Mujica", "portrait": "res://ItsCrychic/images/card_portraits/AveMujica.png"}
+  },
   "timeline": [
-    {"at": 0.10, "effect": "mutsumi_playlist_freeze", "target": "screen", "layer": "overlay"},
-    {"at": 1.20, "effect": "mutsumi_group_activation", "target": "screen", "layer": "overlay"}
+    {"at": 0.80, "effect": "mutsumi_playlist_freeze", "target": "player.center"},
+    {"at": 3.20, "effect": "mutsumi_group_activation", "target": "slot0", "set": {"PreviewChords": 1}},
+    {"at": 4.10, "effect": "mutsumi_group_activation", "target": "slot2", "set": {"PreviewChords": 4}},
+    {"at": 5.00, "effect": "mutsumi_group_activation", "target": "slot1", "set": {"PreviewChords": 2}},
+    {"at": 5.90, "effect": "mutsumi_group_activation", "target": "slot3", "set": {"PreviewChords": 8}}
   ]
 }

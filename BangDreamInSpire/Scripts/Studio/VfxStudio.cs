@@ -76,6 +76,16 @@ public partial class VfxStudio : Node2D
 
     protected NPerformArea? StudioPerformArea => _layout.StudioPerformArea;
 
+    protected string? PlayerSkeleton => _settings.Player.Skeleton;
+
+    protected void PlayPlayerAnimations(params string[] names)
+    {
+        if (_layout.PlayerAnimationState is not { } state) return;
+        state.Call("set_animation", names[0], names.Length == 1);
+        for (var i = 1; i < names.Length; i++)
+            state.Call("add_animation", names[i], 0f, i == names.Length - 1, 0);
+    }
+
     protected IEnumerable<(Vector2 Point, Vector2 Size)> StageEnemyTargets => _layout.EnemyTargets;
 
     public override void _Process(double delta)
@@ -147,8 +157,9 @@ public partial class VfxStudio : Node2D
         layer.Visible = !layer.Visible;
     }
 
-    private void Restart()
+    protected virtual void Restart()
     {
+        StudioPerformArea?.ResetStudioPreview();
         foreach (var instance in _instances)
             if (IsInstanceValid(instance)) instance.Free();
         _instances.Clear();
@@ -186,6 +197,14 @@ public partial class VfxStudio : Node2D
             control.Position = point;
         if (effect is Control ui) ui.Scale *= cue.Scale;
         ApplyOverrides(effect, cue.Set);
+        // 受 UI 管理的常驻特效由宿主创建与回收，时间轴实例只提供本次事件参数。
+        if (TryPlayOnStage(effect))
+        {
+            _instances.Remove(effect);
+            effect.Free();
+            GD.Print($"[studio] t={_time:F3} {cue.Effect} on UI");
+            return;
+        }
         if (effect is Node2D vfx) Configure(vfx, cue, start, target);
         // 舞台没有战斗句柄持有命中上下文，实例退出时即可释放。
         if (effect is NBangDreamFlyingVfx projectile)
@@ -217,6 +236,8 @@ public partial class VfxStudio : Node2D
         }
         GD.Print($"[studio] t={_time:F3} {cue.Effect ?? "clip"} {start} -> {target}");
     }
+
+    protected virtual bool TryPlayOnStage(CanvasItem effect) => false;
 
     protected virtual void Configure(Node2D effect, Cue cue, Vector2 start, Vector2 target)
     {

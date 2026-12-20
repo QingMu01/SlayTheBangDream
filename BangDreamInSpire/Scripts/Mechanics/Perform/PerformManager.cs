@@ -130,6 +130,9 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
     {
         PerformArea = performArea;
         performArea.SubmitScheme(_scheme);
+        // 重建 UI 时已解开的和弦不应重新挂线或重播激活。
+        performArea.SetActivatedGroups(_activeGroups);
+        performArea.SetFrozen(_isPlaylistFrozen);
         SyncPerformArea();
         performArea.SubmitChanged();
     }
@@ -432,6 +435,8 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
         bool isSubsideTriggered = false,
         PlayerChoiceContext? choiceContext = null)
     {
+        if (_isPlaylistFrozen) return;
+
         var slotCard = (from pileCard in PerformPile.Cards
             let performContext = CardContexts.GetOrCreate(pileCard)
             where performContext.SlotIndex == slotIndex
@@ -485,6 +490,7 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
     /// <summary>入场表现完成后即兴演奏，每次入场至多一次。</summary>
     public async Task TryInstant(CardModel cardModel, PlayerChoiceContext? choiceContext = null)
     {
+        if (_isPlaylistFrozen) return;
         ArgumentNullException.ThrowIfNull(cardModel.CombatState);
 
         if (cardModel is IPerformCard { IsInstant: true } performCard)
@@ -558,7 +564,8 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
     {
         ArgumentNullException.ThrowIfNull(cardModel.CombatState);
 
-        if (!await WaitForCardPresentation(cardModel)) return;
+        // 入场等待或排队期间可能切到傀儡形态，演奏请求时的判断已过期。
+        if (!await WaitForCardPresentation(cardModel) || _isPlaylistFrozen) return;
 
         PlayPerformFlashVfx(cardModel);
 

@@ -309,11 +309,12 @@ public sealed class MyMechanic : IBangDreamMechanic
 | 形态与生命 | 本体（`PuppeteerForm.Host`）用角色 `StartingHp`；傀儡（`Puppet`）上限由 `IPuppeteerCharacter.PuppetMaxHp` 给出。切形态时先把旧形态当前血量写回运行数据，再 `SetMaxHpInternal` → `SetCurrentHpInternal` 写入新形态（顺序不能反：写上限会把当前值压进上限）。 |
 | 死亡拦截 | **本体形态吞掉一切原版防死，傀儡形态正常吃。** 只拦「战斗内 + 本体形态 + 目标是本玩家角色」：`ShouldDie` 返回 `false`，在 `AfterPreventingDeath` 里切傀儡。原版 `Hook.ShouldDie` 先遍历全部 `ShouldDie`（首个 `false` 者胜出），全部通过后才遍历 `ShouldDieLate` —— 本体返回 `false` 时两轮都跑不到，故精灵药水（`ShouldDie` 型）与蜥蜴尾巴（`ShouldDieLate` 型）**都不触发也不消耗**；傀儡形态返回 `true`，两类防死照常生效。**顺序是硬约束**：本模型必须走 `GetRunStateHookModels`（运行态订阅组，`RunState.IterateHookListeners` 中排在遗物 / 药水**之前**）；挂到 `GetCombatHookModels`（战斗组最末、排在遗物之后）会让 `ShouldDie` 型防死抢先，本体就不切形态了。**必须在 `AfterPreventingDeath` 里把血量抬到 >0**，否则原版会递归重杀（10 次后抛异常）。傀儡形态阵亡才是真正的失败结算。 |
 | 战斗边界 | 战斗开始强制本体形态（本体 0 血 → 1 血）；胜利 / 战斗结束（`AfterCombatVictory` + `AfterCombatEnd` + 解除订阅，三入口幂等）切回本体，本体已死则按 1 血强制复活。战斗外恒为 `Host`，读档不会卡在傀儡形态。 |
-| 歌单冻结 | `PerformManager.IsPlaylistFrozen`：冻结时音乐牌不再进歌单（`ModifyCardPlayResultLocation` 保持原版去向）、`OnCardAdded` / `HandleCardAddedInternal` 拒绝入组、`Clean` / `RemoveOverflowItems` 整段跳过（歌单内容不可移除）。 |
-| 演奏→激活 | 冻结时所有「演奏」入口（`PerformSlot` / `PerformChordSlots` / `RequestSlotPerform` / `RequestChordPerform` / `PerformCard`，以及打出音乐牌本身）不再发动效果、不再排网络动作，改为 `PuppeteerFormManager.ActivateGroups(...)`。分组来源：卡牌 `RequestGroup` / 指定槽位所属分组 → 该组；和弦掩码 → 掩码覆盖的所有组；都没有 → 方案默认分组。激活幂等，四组全亮触发复活。 |
+| 歌单冻结 | 小睦受到致命伤时，`AfterPreventingDeath` 切换到墨缇丝，调用 `PerformManager.SetPlaylistFrozen(true)`。整个傀儡形态都禁止演奏，包括已解除提线的分组。槽位演奏、即兴演奏和等待入场结束的演奏在结算前检查冻结状态。 |
+| 和弦激活 | `MutsumiSpecialRules.AfterCardPlayed` 读取卡上的和弦，通过 `RequestChordPerform` 在冻结期间调用 `PuppeteerFormManager.ActivateGroups`。多和弦同时解开对应组，重复和弦只计一次。指定槽位和单牌的演奏请求分别按槽位和卡牌所属分组激活。 |
 | 复活 | 生命 = `min(HostMaxHp, PerformManager.Capacity × 2)`（默认四组各 1 → 8）；切回本体、解冻、清空激活位，播 `PuppetSwitchOutTrigger`。 |
 | 形态动作 | 不换场景、不换皮肤：`IPuppeteerCharacter` 给出 `PuppetSwitchInTrigger` / `PuppetSwitchOutTrigger` / `PuppetIdleTrigger` / `PuppetDieTrigger`，角色在自己的 `GenerateAnimator` 里注册（睦为 Spine 的 `Doll_Switchin` / `Doll_SwitchOut` / `Doll_Idle` / `Doll_Die`）。`Doll_Die` 的 `AddAnyState("Dead", ...)` 带条件 `IsPuppetForm(creature)`，因此只在傀儡形态阵亡时生效，条件失败落回通用死亡动作。 |
-| 占位表现 | `NPerformArea.SetFrozen(bool)`：槽位冷色相乘 + `FrozenOverlay` 覆盖层；`SetActivatedGroups(PerformChord)`：`ActivatedGroupBadge_<和弦>` 角标。正式特效替换点写在 `NPerformArea` 的字段注释里，外部接口不变。 |
+| 提线 | `ItsCrychic.RegisterPerformAreaVisuals` 为战斗和内容 Studio 注册同一套表现。`NPerformArea.SetFrozen(true)` 压暗各组歌单，`MutsumiPlaylistFreezeVfx` 用 0.32 秒从上方垂下两根渐隐细线，线头靠近时槽位倾斜。每组独立悬挂，静止后停止逐帧更新。 |
+| 解线 | `NPerformArea.SetActivatedGroups` 让新激活的组回正、恢复亮度。该组的线头从原挂点松脱，0.30 秒内向上收回。`MutsumiGroupActivationVfx` 在 0.36 秒内沿本组顶边扫过和弦色高光。最后一组的收线与小睦回场同时播放。提线和高光均由 Godot 在歌单节点内绘制，颜色取自 `PerformChordColors` 和脚本中的银紫色线材。 |
 | 调试 | `puppet state` / `puppet kill` / `puppet activate CDFG` / `puppet freeze` / `puppet unfreeze`（`PuppeteerConsoleCmd`）。 |
 
 ## 11. 破绽 / 弱点击破
@@ -337,11 +338,11 @@ public sealed class MyMechanic : IBangDreamMechanic
 |---|---|---|
 | 单行尺寸 | `NPerformItem` 局部 **160×50**（宽度按卡名自适应，`MinimumItemWidth = 160`）；`NPerformArea.ItemScale` 默认 **0.7** → 实渲染约 **112×35** | `perform_item.tscn`、`NPerformItem.UpdateAdaptiveWidth`、`NPerformArea.ItemScale` |
 | 斜切 | `parallelogram_clip.gdshader` 的 `slant_slope = 0.3` → 上下各偏移约 `0.3 × 高 / 2`（35px 高时约 5.25px） | `shaders/parallelogram_clip.gdshader` |
-| 行内组成 | 卡面 portrait（同款斜切）+ 点阵叠加 + 渐变遮罩 + 白色标题（28px，右侧列整体水平镜像）；行**外端**另探出一条 165×25 的标题底色带（比卡面相片外扩约 14px，冻结层的外侧提线因此要放在它外面） | `perform_item.tscn` |
+| 行内组成 | 斜切卡面、点阵、渐变遮罩与白色标题（28px），底色带向外伸出。右列水平镜像，标题反向翻转以保持正读。 | `perform_item.tscn`、`NPerformItem.ApplyTitleMirror` |
 | 分组与列 | 四组 × 3 行，贴命中框左右两侧成**两列**：左列 **C（上）/ D（下）**，右列 **F（上）/ G（下，镜像）**；同一列上下两组在竖直中段留约 5px 缝 | `MutsumiPerformScheme` 的 `PerformSlotCorner`、`NPerformArea.GetItemPosition` |
 | 间距 | 行距 `ItemSpacing(70) × ItemScale` ≈ **49px**；列与命中框边缘 `SlotHitboxGap = 10px`；`PerformAreaAnchor.HitboxCenter` 表示演奏区坐标原点在命中框中心 | `NPerformArea` |
-| 分组角标 | 在该组**第一行的外端**，尺寸 22px（占位实现） | `NPerformArea.TryGetGroupBadgeAnchor` |
-| 行坐标获取 | 特效逐行定位请读 `_items[i].Position`（实时值），不要写死像素；右侧列用 `IsMirroredCorner` 判断镜像 | `NPerformArea.ApplyItemScale` / `GetItemPosition` |
+| 分组提线 | 按画面高度取每组最上行，线头挂在斜切顶边两端。空间紧张时改挂首行两侧，同组相邻行仅在间隙中露出短线。已解开的相邻组仍参与净空计算。 | `MutsumiPlaylistFreezeVfx`、`PerformRowShape` |
+| 行坐标获取 | 槽位原点在靠近角色一侧的中点。用 `LocalSize` 与实际缩放计算行宽高，顶边坐标为原点纵坐标减半高。右列按 `IsMirroredCorner` 确定横向延展方向。 | `NPerformArea.TryGetGroupRows` |
 
 ### 12.1 演奏反馈：元素之印（Symbol 系列）
 

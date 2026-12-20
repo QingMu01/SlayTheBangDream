@@ -22,6 +22,6 @@
     {"at": 2.80, "effect": "perform_body_fire_vfx", "target": "player"},
     {"at": 3.30, "effect": "oblivion_form_moon", "target": "player.head", "layer": "back"},
     {"at": 4.00, "effect": "mutsumi_playlist_freeze", "target": "screen", "layer": "overlay"},
-    {"at": 4.00, "effect": "mutsumi_group_activation", "target": "screen", "layer": "overlay"}
+    {"at": 4.90, "effect": "mutsumi_group_activation", "target": "slot2", "set": {"PreviewChords": 4}}
   ]
 }

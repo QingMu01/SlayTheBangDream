@@ -74,6 +74,19 @@ python3 tools/vfx/studio.py check --effect music_equalizer_vfx --set Lifetime=1.
 - 震荡与激荡的舞台预设已随内容包迁到 `ItsCrychic/Studio/`；核心 Studio 只加载核心工程 `res://BangDreamInSpire/scenes/vfx/` 下的场景，`charge` / `index` / `hits` / `echoes` 字段保留给未来的内容包舞台复用。
 - 检查与录制各运行一轮，录像帧数为 `ceil(duration * fps / speed)`。对照录像用 `speed: 1`。循环重建特效实例，随机粒子和角色待机动画可能跨轮变化。
 
+### 3.1 睦的歌单提线
+
+在仓库根运行 `python3 tools/vfx/studio.py preview --project content mutsumi`。内容舞台通过睦的演奏方案布置 `NPerformArea` 与 `NPerformItem`，使用玩家命中框和战斗里的提线、高光、槽位明暗与倾角。按 R 可以从小睦的待机状态重播。
+
+| 字段或事件 | 用法 |
+|---|---|
+| `playlist_rows` | 每组显示 1 至 3 行，省略时采用角色方案的初始容量。 |
+| `playlist` | 用全局槽位号指定示例卡，每张提供 `title`，可选 `portrait` 资源路径。C、D、F、G 首槽分别为 1、4、7、10，定位点依次为 `slot0` 至 `slot3`。未填的槽位显示空歌单。 |
+| `mutsumi_playlist_freeze` | 四组同时挂线。使用睦的角色骨架时播放小睦切出、墨缇丝切入与待机。 |
+| `mutsumi_group_activation` | `set.PreviewChords` 指定本次出牌的和弦。C、D、F、G 分别取 1、2、4、8，可相加组合，例如 5 同时解开 C 和 F。舞台累计已解开的组，四组齐备后播放小睦回场。 |
+
+[mutsumi.json](../ItsCrychic/Studio/mutsumi.json) 用 C、F、D、G 的顺序演示一次完整切换。要改出牌顺序，调整时间轴中的 `PreviewChords`。舞台用事件驱动真实歌单节点，死亡、出牌及复活结算需在战斗中核对。
+
 ## 4. 离线候选
 
 本地单图和未导入 Godot 的图集可直接放在 `.scratch/vfx/` 下。按 [素材工作区约定](../.agents/skills/vfx-authoring/references/asset-selection.md) 准备原件及清单。以下命令中的路径与序列名换成实际候选。

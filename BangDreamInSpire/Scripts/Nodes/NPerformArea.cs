@@ -35,14 +35,7 @@ public partial class NPerformArea : Control, IPerformArea
     private const float HintFadeDuration = 0.12f;
     private const float HintVerticalOffset = 5f;
 
-    /// <summary>冻结时槽位的降亮系数。</summary>
-    private static readonly Color FrozenSlotTint = new(0.82f, 0.84f, 0.92f);
-
-    /// <summary>冻结姿态共用 PerformHangStyle；旋转、位移与镜像分离。</summary>
-    private static float GetHangTilt(int slotIndex) => PerformHangStyle.TiltRadians(slotIndex);
-
-    private const float ActivatedBadgeSize = 22f;
-    private const string ActivatedBadgeNamePrefix = "ActivatedGroupBadge_";
+    private static readonly Color FrozenSlotTint = new(0.67f, 0.67f, 0.76f);
 
     private const float SlotSelectionHitPadding = 8f;
 
@@ -68,9 +61,6 @@ public partial class NPerformArea : Control, IPerformArea
     private Player? _player;
     private IPerformScheme? _scheme;
     private Rect2? _studioPreviewHitbox;
-    private Vector2? _studioPreviewItemContainerPosition;
-    private IReadOnlyList<string>? _studioPreviewTitles;
-    private bool _isStudioPreview;
 
     private readonly List<NPerformItem> _items = [];
     private readonly List<NPerformItem> _pendingEntranceSlots = [];
@@ -104,11 +94,7 @@ public partial class NPerformArea : Control, IPerformArea
     private IPerformAreaActivationVisual? _activationVfx;
     private bool _isFrozen;
     private PerformChord _activatedGroups = PerformChord.None;
-    private readonly Queue<PerformActivationGroup> _pendingActivationShots = [];
-    private Godot.Timer? _activationShotTimer;
-    private bool _activationShotPlaying;
     private readonly Dictionary<NPerformItem, Color> _slotBaseModulate = [];
-    private readonly Dictionary<PerformChord, ColorRect> _activatedGroupBadges = [];
 
     private CardModel? _slotSelectionCard;
     private PerformSlotSelectionMode _slotSelectionMode = PerformSlotSelectionMode.None;
@@ -137,42 +123,24 @@ public partial class NPerformArea : Control, IPerformArea
         _scheme = scheme;
     }
 
-    /// <summary>给 Studio 注入正式槽位布局所需的命中框与示例标题。</summary>
-    public void ConfigureStudioPreview(Rect2 hitbox, Vector2 itemContainerPosition, IReadOnlyList<string> titles)
+#if TOOLS
+    internal void ConfigureStudioPreview(Rect2 hitbox) => _studioPreviewHitbox = hitbox;
+
+    internal NPerformItem GetStudioSlot(int slotIndex) => _items[slotIndex - 1];
+
+    internal void ResetStudioPreview()
     {
-        _isStudioPreview = true;
-        _studioPreviewHitbox = hitbox;
-        _studioPreviewItemContainerPosition = itemContainerPosition;
-        _studioPreviewTitles = titles;
-
-        if (_itemContainer != null)
-        {
-            _itemContainer.Position = itemContainerPosition;
-            ApplyLayoutImmediately();
-            ApplyPreviewTitles();
-        }
+        SetFrozen(false);
+        ReleaseRetiringFreezeVfx();
+        _activationVfx?.Clear();
+        foreach (var item in _items) item.SetHangTilt(0f, immediately: true);
     }
-
-    /// <summary>供 Studio 让独立时间轴特效复用正式槽位几何。</summary>
-    public IReadOnlyList<PerformRowGroup> GetStudioFreezeGroups() => BuildFreezeGroups();
-
-    /// <summary>供 Studio 让独立时间轴特效复用正式激活几何。</summary>
-    public IReadOnlyList<PerformActivationGroup> GetStudioActivationGroups(PerformChord groups)
-    {
-        var previous = _activatedGroups;
-        _activatedGroups = groups;
-        var states = BuildActivationStates();
-        _activatedGroups = previous;
-        return states;
-    }
+#endif
 
     public override void _Ready()
     {
         _itemContainer = GetNode<Control>("%ItemContainer");
-        if (_studioPreviewItemContainerPosition is { } previewPosition)
-        {
-            _itemContainer.Position = previewPosition;
-        }
+        if (_studioPreviewHitbox.HasValue) _itemContainer.Position = Vector2.Zero;
         _hint = GetNode<TextureRect>("%Hint");
         _selectionPrompt = GetNode<PanelContainer>("%SelectionPrompt");
         _selectionTitle = GetNode<Label>("%SelectionTitle");
@@ -187,7 +155,6 @@ public partial class NPerformArea : Control, IPerformArea
 
         Visible = _slotCount > 0;
         EnsureSlotCount();
-        ApplyPreviewTitles();
         ApplyItemScale();
         ApplyLayoutImmediately();
         SetProcess(false);
@@ -223,37 +190,49 @@ public partial class NPerformArea : Control, IPerformArea
         if (_isFrozen == frozen) return;
 
         _isFrozen = frozen;
-        if (!frozen && _activatedGroups != PerformChord.None)
+        if (!frozen)
         {
             _activatedGroups = PerformChord.None;
-            _pendingActivationShots.Clear();
         }
-
-        ApplyFrozenVisuals();
-        ApplyActivatedGroupVisuals();
-
-        // 冻结几何直接落位，避免提线与槽位在缓动期间脱离。
-        if (IsInsideTree())
+        else if (_activationVfx != null && IsInstanceValid(_activationVfx.View))
         {
-            ApplyLayoutImmediately();
+            _activationVfx.Clear();
         }
+
+        RefreshFreezeLayout();
     }
 
-    /// <summary>更新激活分组，并为新增组播放激活表现。</summary>
     public void SetActivatedGroups(PerformChord groups)
     {
         if (_activatedGroups == groups) return;
 
         var newlyActivated = groups & ~_activatedGroups;
         _activatedGroups = groups;
-        if (groups == PerformChord.None)
+        RefreshFreezeLayout(newlyActivated);
+    }
+
+    private void RefreshFreezeLayout(PerformChord newlyActivated = PerformChord.None)
+    {
+        // 布局补间的旧目标会在下一帧覆盖挂点。
+        CancelSlotEntranceTween(true);
+        CancelLayoutTween();
+        _pendingEntranceSlots.Clear();
+        _newlyActiveSlots.Clear();
+        ApplyLayoutImmediately(newlyActivated);
+    }
+
+    private bool IsSlotFrozen(int slotIndex)
+    {
+        if (!_isFrozen) return false;
+        if (_activatedGroups == PerformChord.None || _scheme == null) return true;
+
+        foreach (var group in _scheme.Groups)
         {
-            // 清空激活时丢弃待播项。
-            _pendingActivationShots.Clear();
+            if (slotIndex >= group.BaseSlotIndex && slotIndex < group.BaseSlotIndex + group.MaxSlots)
+                return (_activatedGroups & group.Chord) == 0;
         }
 
-        ApplyActivatedGroupVisuals();
-        PlayGroupActivationOneShot(newlyActivated);
+        return true;
     }
 
     public bool IsSlotSelectionActive => _slotSelectionCard != null;
@@ -548,8 +527,6 @@ public partial class NPerformArea : Control, IPerformArea
     public override void _ExitTree()
     {
         _isExiting = true;
-        _pendingActivationShots.Clear();
-        _activationShotPlaying = false;
         _slotSelectionCard = null;
         _slotSelectionMode = PerformSlotSelectionMode.None;
         _slotSelectionCandidates.Clear();
@@ -617,6 +594,7 @@ public partial class NPerformArea : Control, IPerformArea
         slot.Model = cardModel;
         slot.Context = context;
         context.Slot = slot;
+        if (_isFrozen) ApplyFrozenVisuals();
         CacheCardSlotLayout(cardModel, slot);
         if (cardArrivalAlreadyFinished)
         {
@@ -652,6 +630,7 @@ public partial class NPerformArea : Control, IPerformArea
 
         item.Context = null;
         item.Model = null;
+        if (_isFrozen) ApplyFrozenVisuals();
     }
 
     public bool TryGetCardSlotCenter(CardModel cardModel, out Vector2 center)
@@ -775,6 +754,12 @@ public partial class NPerformArea : Control, IPerformArea
     public void RefreshItemLayout()
     {
         ReassignItemsToSlots();
+        if (_isFrozen)
+        {
+            RefreshFreezeLayout();
+            return;
+        }
+
         ApplyItemVisibility();
         TaskHelper.RunSafely(AnimateLayout());
     }
@@ -788,6 +773,12 @@ public partial class NPerformArea : Control, IPerformArea
         }
 
         EnsureSlotCount();
+
+        if (_isFrozen)
+        {
+            RefreshFreezeLayout();
+            return;
+        }
 
         foreach (var slotIndex in _newlyActiveSlots)
         {
@@ -849,17 +840,16 @@ public partial class NPerformArea : Control, IPerformArea
         return completion.Task;
     }
 
-    private void ApplyLayoutImmediately()
+    private void ApplyLayoutImmediately(PerformChord newlyActivated = PerformChord.None)
     {
         if (_itemContainer == null || _isApplyingLayout) return;
 
-        // 先落位再刷新视觉几何；冻结姿态直接应用，避免提线与槽位缓动脱节。
-        // _isApplyingLayout 防止与刷新方法相互调用而递归。
+        // 冻结姿态直接应用，避免提线与槽位缓动脱节。
         _isApplyingLayout = true;
         try
         {
             ApplySlotPositions();
-            ApplyItemVisibility();
+            ApplyItemVisibility(newlyActivated);
             UpdateHintPosition();
         }
         finally
@@ -876,12 +866,12 @@ public partial class NPerformArea : Control, IPerformArea
 
             var item = _items[slotIndex - 1];
             item.Position = GetItemPosition(slotIndex);
-            item.SetHangTilt(_isFrozen ? GetHangTilt(slotIndex) : 0f);
+            item.SetHangTilt(IsSlotFrozen(slotIndex) ? PerformHangStyle.TiltRadians(slotIndex) : 0f);
         }
     }
 
     /// <summary>刷新槽位显隐与视觉层；不得回调 ApplyLayoutImmediately 以免递归。</summary>
-    private void ApplyItemVisibility()
+    private void ApplyItemVisibility(PerformChord newlyActivated = PerformChord.None)
     {
         for (var index = 0; index < _items.Count; index++)
         {
@@ -889,7 +879,7 @@ public partial class NPerformArea : Control, IPerformArea
         }
 
         ApplyFrozenVisuals();
-        ApplyActivatedGroupVisuals();
+        ApplyActivatedGroupVisuals(newlyActivated);
     }
 
     /// <summary>记录原始 modulate 供解冻恢复。</summary>
@@ -907,15 +897,11 @@ public partial class NPerformArea : Control, IPerformArea
     /// <summary>应用降亮并向内容模组提供冻结行布局。</summary>
     private void ApplyFrozenVisuals()
     {
-        foreach (var item in _items)
+        for (var index = 0; index < _items.Count; index++)
         {
-            var baseModulate = GetSlotBaseModulate(item);
-            item.Modulate = _isFrozen ? baseModulate * FrozenSlotTint : baseModulate;
-        }
-
-        if (_isStudioPreview)
-        {
-            return;
+            var item = _items[index];
+            var original = GetSlotBaseModulate(item);
+            item.Modulate = IsSlotFrozen(index + 1) ? original * FrozenSlotTint : original;
         }
 
         if (!_isFrozen)
@@ -923,7 +909,6 @@ public partial class NPerformArea : Control, IPerformArea
             if (_freezeVfx != null && GodotObject.IsInstanceValid(_freezeVfx.View))
             {
                 _freezeVfx.PlayHide();
-                // 淡出还没播完就再次冻结时，新旧两份会叠在一起：把淡出中的这份留作待清理。
                 _retiringFreezeVfx = _freezeVfx;
             }
 
@@ -932,7 +917,7 @@ public partial class NPerformArea : Control, IPerformArea
         }
 
         var groups = BuildFreezeGroups();
-        if (groups.Count == 0)
+        if (groups.Count == 0 && _freezeVfx == null)
         {
             return;
         }
@@ -962,7 +947,10 @@ public partial class NPerformArea : Control, IPerformArea
             return;
 
         if (GodotObject.IsInstanceValid(_retiringFreezeVfx.View))
+        {
+            _retiringFreezeVfx.View.Hide();
             _retiringFreezeVfx.View.QueueFreeSafely();
+        }
         _retiringFreezeVfx = null;
     }
 
@@ -974,7 +962,10 @@ public partial class NPerformArea : Control, IPerformArea
         foreach (var descriptor in _scheme.Groups)
         {
             if (!TryGetGroupRows(descriptor, out var rows, out var mirrored)) continue;
-            groups.Add(new PerformRowGroup(descriptor.Chord, rows, mirrored));
+            groups.Add(new PerformRowGroup(descriptor.Chord, rows, mirrored)
+            {
+                Released = (_activatedGroups & descriptor.Chord) != 0
+            });
         }
 
         return groups;
@@ -1001,8 +992,8 @@ public partial class NPerformArea : Control, IPerformArea
                 Mathf.Abs(item.LocalSize.Y * scale.Y));
             if (size.X <= 0f || size.Y <= 0f) continue;
 
-            // 镜像列的延展方向相反，避免矩形投到角色身上。
-            var position = item.Position + (scale.X < 0f ? Vector2.Zero : new Vector2(-size.X, 0f));
+            // 槽位原点在靠近角色一侧的中点，右侧镜像由方案定义。
+            var position = item.Position - new Vector2(mirrored ? 0f : size.X, size.Y * 0.5f);
             collected.Add(new PerformRow(new Rect2(position, size), item.HangTilt));
         }
 
@@ -1012,158 +1003,38 @@ public partial class NPerformArea : Control, IPerformArea
         return true;
     }
 
-    /// <summary>返回激活提线终点的容器局部坐标。</summary>
-    private Vector2 GetPerformTargetCenter()
+    private void ApplyActivatedGroupVisuals(PerformChord newlyActivated)
     {
-        return new Vector2(
-            (GetHitboxLeftX() + GetHitboxRightX()) * 0.5f,
-            (GetHitboxTopY() + GetHitboxBottomY()) * 0.5f);
-    }
-
-    /// <summary>更新角标与内容模组激活层。</summary>
-    private void ApplyActivatedGroupVisuals()
-    {
-        if (_itemContainer == null) return;
-
-        var states = BuildActivationStates();
-        if (states.Count > 0)
+        if (!_isFrozen || _activatedGroups == PerformChord.None || _scheme == null)
         {
-            EnsureActivationVfx()?.SetActive(states);
-        }
-        else if (_activationVfx != null && GodotObject.IsInstanceValid(_activationVfx.View))
-        {
-            // 解冻或复活时清除常驻激活表现。
-            _activationVfx.Clear();
-        }
-
-        foreach (var group in _activatedGroups.EnumerateGroups())
-        {
-            if (!TryGetGroupBadgeAnchor(group, out var position))
-            {
-                HideBadge(group);
-                continue;
-            }
-
-            var badge = EnsureActivatedBadge(group);
-            badge.Position = position;
-            badge.Visible = _isFrozen;
-        }
-
-        foreach (var group in _activatedGroupBadges.Keys.ToList())
-        {
-            if (!_activatedGroups.HasFlag(group)) HideBadge(group);
-        }
-    }
-
-    private ColorRect EnsureActivatedBadge(PerformChord group)
-    {
-        if (_activatedGroupBadges.TryGetValue(group, out var existing) && GodotObject.IsInstanceValid(existing))
-        {
-            return existing;
-        }
-
-        var badge = new ColorRect
-        {
-            Name = ActivatedBadgeNamePrefix + group,
-            Color = PerformChordColors.ColorOf(group),
-            Size = new Vector2(ActivatedBadgeSize, ActivatedBadgeSize),
-            MouseFilter = MouseFilterEnum.Ignore,
-            ZIndex = 6,
-            Visible = false
-        };
-
-        var label = new Label
-        {
-            Name = "Label",
-            Text = group.ToString(),
-            MouseFilter = MouseFilterEnum.Ignore,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        label.SetAnchorsPreset(LayoutPreset.FullRect);
-        badge.AddChild(label);
-
-        _itemContainer!.AddChild(badge);
-        _activatedGroupBadges[group] = badge;
-        return badge;
-    }
-
-    private void HideBadge(PerformChord group)
-    {
-        if (_activatedGroupBadges.TryGetValue(group, out var badge) && GodotObject.IsInstanceValid(badge))
-        {
-            badge.Visible = false;
-        }
-    }
-
-    /// <summary>返回激活层所需的行、角标与角色坐标。</summary>
-    private List<PerformActivationGroup> BuildActivationStates()
-    {
-        var states = new List<PerformActivationGroup>();
-        if (_scheme == null) return states;
-
-        var target = GetPerformTargetCenter();
-        foreach (var descriptor in _scheme.Groups)
-        {
-            if (!_activatedGroups.HasFlag(descriptor.Chord)) continue;
-            if (!TryGetGroupRows(descriptor, out var rows, out var mirrored)) continue;
-            if (!TryGetGroupBadgeAnchor(descriptor.Chord, out var badge)) continue;
-
-            states.Add(new PerformActivationGroup(
-                descriptor.Chord, rows, badge, target, mirrored));
-        }
-
-        return states;
-    }
-
-    /// <summary>按 OneShotLifeTime 串行播放新增分组，避免单通道表现互相覆盖。</summary>
-    private void PlayGroupActivationOneShot(PerformChord newlyActivated)
-    {
-        if (newlyActivated == PerformChord.None || _scheme == null) return;
-
-        var target = GetPerformTargetCenter();
-        foreach (var descriptor in _scheme.Groups)
-        {
-            if (!newlyActivated.HasFlag(descriptor.Chord)) continue;
-            if (!TryGetGroupRows(descriptor, out var rows, out var mirrored)) continue;
-            if (!TryGetGroupBadgeAnchor(descriptor.Chord, out var badge)) continue;
-
-            _pendingActivationShots.Enqueue(new PerformActivationGroup(
-                descriptor.Chord, rows, badge, target, mirrored));
-        }
-
-        TryPlayNextActivationShot();
-    }
-
-    private void TryPlayNextActivationShot()
-    {
-        if (_activationShotPlaying || _isExiting || _pendingActivationShots.Count == 0) return;
-
-        var activationVfx = EnsureActivationVfx();
-        if (activationVfx == null)
-        {
-            _pendingActivationShots.Clear();
+            // 复活会在最后一次激活的同一帧清空掩码，已开始的收尾仍需播完。
+            if (_activationVfx != null && IsInstanceValid(_activationVfx.View))
+                _activationVfx.SetActive([]);
             return;
         }
 
-        _activationShotPlaying = true;
-        activationVfx.PlayOneShot(_pendingActivationShots.Dequeue());
+        var visual = EnsureActivationVfx();
+        if (visual == null) return;
 
-        if (_activationShotTimer == null)
+        var states = new List<PerformActivationGroup>();
+        var target = new Vector2(
+            (GetHitboxLeftX() + GetHitboxRightX()) * 0.5f,
+            (GetHitboxTopY() + GetHitboxBottomY()) * 0.5f);
+        foreach (var descriptor in _scheme.Groups)
         {
-            _activationShotTimer = new Godot.Timer { OneShot = true };
-            _activationShotTimer.Timeout += OnActivationShotTimeout;
-            AddChild(_activationShotTimer);
+            if ((_activatedGroups & descriptor.Chord) == 0) continue;
+            if (!TryGetGroupRows(descriptor, out var rows, out var mirrored)) continue;
+
+            var first = rows[0].Rect;
+            var badge = new Vector2(mirrored ? first.End.X + 20f : first.Position.X - 20f, first.GetCenter().Y);
+            states.Add(new PerformActivationGroup(descriptor.Chord, rows, badge, target, mirrored));
         }
 
-        _activationShotTimer.Start(activationVfx.OneShotLifeTime);
-    }
-
-    private void OnActivationShotTimeout()
-    {
-        _activationShotPlaying = false;
-        if (_isExiting) return;
-        TryPlayNextActivationShot();
+        visual.SetActive(states);
+        foreach (var state in states)
+        {
+            if ((newlyActivated & state.Group) != 0) visual.PlayOneShot(state);
+        }
     }
 
     private IPerformAreaActivationVisual? EnsureActivationVfx()
@@ -1181,39 +1052,6 @@ public partial class NPerformArea : Control, IPerformArea
 
         _itemContainer?.AddChild(_activationVfx.View);
         return _activationVfx;
-    }
-
-    /// <summary>将角标放在分组首个激活槽位外侧。</summary>
-    private bool TryGetGroupBadgeAnchor(PerformChord group, out Vector2 position)
-    {
-        position = Vector2.Zero;
-        if (_scheme == null || group == PerformChord.None) return false;
-
-        foreach (var descriptor in _scheme.Groups)
-        {
-            if (descriptor.Chord != group) continue;
-
-            for (var local = 0; local < descriptor.MaxSlots; local++)
-            {
-                var slotIndex = descriptor.BaseSlotIndex + local;
-                if (!_activeSlots.Contains(slotIndex) || slotIndex < 1 || slotIndex > _items.Count) continue;
-
-                var offset = GetCorner(slotIndex) switch
-                {
-                    PerformSlotCorner.TopLeft => new Vector2(-ActivatedBadgeSize - 4f, -6f),
-                    PerformSlotCorner.BottomLeft => new Vector2(-ActivatedBadgeSize - 4f, 6f),
-                    PerformSlotCorner.TopRight => new Vector2(4f, -6f),
-                    PerformSlotCorner.BottomRight => new Vector2(4f, 6f),
-                    _ => new Vector2(0f, -ActivatedBadgeSize - 4f)
-                };
-                position = _items[slotIndex - 1].Position + offset;
-                return true;
-            }
-
-            return false;
-        }
-
-        return false;
     }
 
     private void EnsureSlotCount()
@@ -1251,19 +1089,6 @@ public partial class NPerformArea : Control, IPerformArea
             // 先解除模型引用再释放槽位。
             slot.Model = null;
             slot.QueueFree();
-        }
-
-        ApplyPreviewTitles();
-    }
-
-    private void ApplyPreviewTitles()
-    {
-        if (_studioPreviewTitles == null) return;
-
-        for (var index = 0; index < _items.Count; index++)
-        {
-            var title = index < _studioPreviewTitles.Count ? _studioPreviewTitles[index] : null;
-            _items[index].SetPreviewTitle(title);
         }
     }
 
@@ -1415,7 +1240,7 @@ public partial class NPerformArea : Control, IPerformArea
             _ => new Vector2(approach, bottom - ItemHeight / 2f - stack)
         };
 
-        return _isFrozen
+        return IsSlotFrozen(slotIndex)
             ? basePosition + PerformHangStyle.Offset(slotIndex, IsMirroredCorner(anchor.Corner))
             : basePosition;
     }
@@ -1435,7 +1260,7 @@ public partial class NPerformArea : Control, IPerformArea
     private void ApplySlotScale(NPerformItem item, int slotIndex)
     {
         item.ApplyLayoutScale(_itemScale, IsMirroredCorner(GetCorner(slotIndex)));
-        item.SetHangTilt(_isFrozen ? GetHangTilt(slotIndex) : 0f);
+        item.SetHangTilt(IsSlotFrozen(slotIndex) ? PerformHangStyle.TiltRadians(slotIndex) : 0f);
     }
 
     /// <summary>按演奏方案返回槽位颜色。</summary>
@@ -1508,6 +1333,12 @@ public partial class NPerformArea : Control, IPerformArea
 
         ApplyLayoutImmediately();
         SetHintTarget(GetHintAmount(), true);
+        if (_studioPreviewHitbox.HasValue)
+        {
+            _pendingEntranceSlots.Clear();
+            _newlyActiveSlots.Clear();
+            return;
+        }
         TaskHelper.RunSafely(AnimatePendingSlotEntrances());
     }
 

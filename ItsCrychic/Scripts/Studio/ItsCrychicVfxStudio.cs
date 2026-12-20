@@ -4,6 +4,7 @@ using BangDreamInSpire.Scripts.Enums;
 using BangDreamInSpire.Scripts.Interfaces.CharacterAugment;
 using BangDreamInSpire.Scripts.Utils;
 using Godot;
+using ItsCrychic.Scripts.Character;
 using ItsCrychic.Scripts.Character.PerformSchemes;
 using ItsCrychic.Scripts.Nodes.VFX;
 
@@ -17,13 +18,59 @@ public partial class ItsCrychicVfxStudio : BangDreamInSpire.Scripts.Studio.VfxSt
 
     protected override string DefaultPresetPath => "res://Studio/standard.json";
 
+    private PerformChord _released;
+    private bool HasFormAnimations => PlayerSkeleton is "res://ItsCrychic/themes/default_mutsumi.tres"
+        or "res://ItsCrychic/themes/puppeteer_mutsumi.tres";
+
     protected override IPerformScheme CreateStudioPerformScheme()
     {
+        ItsCrychic.RegisterPerformAreaVisuals();
         BangDreamPreloadManager.SetStudioSceneOverride(
             PreloadKey.PerformArea, "res://ItsCrychic/scenes/studio/perform_area.tscn");
         BangDreamPreloadManager.SetStudioSceneOverride(
             PreloadKey.PerformItem, "res://ItsCrychic/scenes/studio/perform_item.tscn");
         return new MutsumiPerformScheme();
+    }
+
+    protected override void Restart()
+    {
+        base.Restart();
+        _released = PerformChord.None;
+        if (HasFormAnimations) PlayPlayerAnimations("Idle");
+    }
+
+    protected override bool TryPlayOnStage(CanvasItem effect)
+    {
+        if (StudioPerformArea is not { } area) return false;
+        if (effect is MutsumiPlaylistFreezeVfx)
+        {
+            _released = PerformChord.None;
+            area.SetActivatedGroups(_released);
+            area.SetFrozen(true);
+            if (HasFormAnimations)
+                PlayPlayerAnimations(WakabaMutsumi.HostSwitchOutAnim, WakabaMutsumi.DollSwitchInTrigger,
+                    WakabaMutsumi.DollIdleTrigger);
+            return true;
+        }
+
+        if (effect is not MutsumiGroupActivationVfx activation) return false;
+
+        var chords = activation.PreviewChords;
+        if (chords == PerformChord.None || (chords & ~PerformChord.All) != 0)
+            throw new ArgumentException($"无效的和弦掩码 {chords}");
+
+        if (_released == PerformChord.All) return true;
+        area.SetFrozen(true);
+        _released |= chords;
+        area.SetActivatedGroups(_released);
+        GD.Print($"[studio] chord={chords} released={_released} suspended={PerformChord.All & ~_released}");
+        if (_released == PerformChord.All)
+        {
+            area.SetFrozen(false);
+            if (HasFormAnimations)
+                PlayPlayerAnimations(WakabaMutsumi.DollSwitchOutTrigger, "Start", "Idle");
+        }
+        return true;
     }
 
     protected override void Configure(Node2D effect, Cue cue, Vector2 start, Vector2 target)
@@ -71,19 +118,6 @@ public partial class ItsCrychicVfxStudio : BangDreamInSpire.Scripts.Studio.VfxSt
                 break;
             case OblivionFormMoonVfx moon:
                 moon.ConfigureStage(StageSize(cue.Target));
-                break;
-            case MutsumiPlaylistFreezeVfx freeze:
-                if (StudioPerformArea != null)
-                {
-                    freeze.SetGroups(StudioPerformArea.GetStudioFreezeGroups());
-                }
-                break;
-            case MutsumiGroupActivationVfx activation:
-                if (StudioPerformArea != null)
-                {
-                    activation.SetActive(StudioPerformArea.GetStudioActivationGroups(
-                        PerformChord.C | PerformChord.G));
-                }
                 break;
         }
     }

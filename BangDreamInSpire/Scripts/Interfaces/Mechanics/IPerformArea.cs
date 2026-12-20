@@ -73,7 +73,11 @@ public interface IPerformArea
 public readonly record struct PerformRow(Rect2 Rect, float Tilt);
 
 /// <summary>冻结层所需的分组行布局与镜像信息。</summary>
-public readonly record struct PerformRowGroup(PerformChord Group, PerformRow[] Rows, bool Mirrored);
+public readonly record struct PerformRowGroup(PerformChord Group, PerformRow[] Rows, bool Mirrored)
+{
+    /// <summary>已解开的组仍提供布局，供邻组避让。</summary>
+    public bool Released { get; init; }
+}
 
 /// <summary>激活层所需的行、角标与角色端点。</summary>
 public readonly record struct PerformActivationGroup(
@@ -103,10 +107,10 @@ public interface IPerformAreaActivationVisual
     /// <summary>挂到 ItemContainer 下的节点。</summary>
     Node2D View { get; }
 
-    /// <summary>一次性表现时长，用于串行排队。</summary>
+    /// <summary>单组解开的表现时长。</summary>
     float OneShotLifeTime { get; }
 
-    /// <summary>接收全部激活分组。</summary>
+    /// <summary>更新常驻表现，最后一组解开时允许短动画继续收尾。</summary>
     void SetActive(IReadOnlyList<PerformActivationGroup> groups);
 
     void PlayOneShot(PerformActivationGroup group);
