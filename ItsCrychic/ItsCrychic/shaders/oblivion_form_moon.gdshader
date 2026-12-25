@@ -1,7 +1,7 @@
 shader_type canvas_item;
 
 // 遗忘形态的月轮：分瓣圆盘 + 月面质感（月海 / 环形山）+ 软终止线 + 月缘与冷光。
-// 观感语义见 docs/oblivion-form-vfx-design.md；层结构与参数口径见 docs/mechanic-authoring.md 12.6。
+// 接入契约与参数口径见 docs/mechanic-authoring.md 12.6。
 
 // 照亮比例 0（朔）..1（满）：决定终止线椭圆的半轴。
 instance uniform float phase = 0.0;

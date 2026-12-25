@@ -9,7 +9,7 @@ namespace ItsCrychic.Scripts.Nodes.VFX;
 
 /// <summary>
 /// 触键无影命中幕：火花在接触点爆开，声波扩散后留下迟到的回声。
-/// 纯表现，设计与层结构见 docs/touch-key-shadowless-vfx-design.md。
+/// 纯表现，接入契约与实现索引见 docs/mechanic-authoring.md 12.5。
 /// </summary>
 [Tool]
 public partial class TouchKeyShadowlessHitVfx : Node2D

@@ -12,7 +12,7 @@ namespace ItsCrychic.Scripts.Nodes.VFX;
 
 /// <summary>
 /// 遗忘形态的常驻月相与轨道牌影：曲库余量驱动月相，成功吞牌驱动满月。
-/// 观感与状态语义见 docs/oblivion-form-vfx-design.md；实现记录见 docs/mechanic-authoring.md 12.6。
+/// 接入契约与实现索引见 docs/mechanic-authoring.md 12.6。
 /// </summary>
 /// <remarks>
 /// 月面、月缘与光芒由 <c>oblivion_form_moon</c> 绘制，牌影由 <c>oblivion_form_moon_card</c> 绘制，

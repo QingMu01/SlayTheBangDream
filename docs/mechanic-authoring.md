@@ -330,296 +330,112 @@ public sealed class MyMechanic : IBangDreamMechanic
 | 视觉 | 不占 Power 图标（`IsVisibleInternal = false`）：常驻 `NWeaknessBreakVfx` 挂在 `NCreature` 上，条带在命中框上缘之上 6px。1–3 层是冷白菱形层数点（半径 9px、间距 30px）加每层一条从破绽点爬进身体的裂纹——新叠层时 0.12s 生长出来，叠到 3 层交汇时提亮；满 4 层换成本体放射尖刺 + 碎裂图 + 4 枚红菱形，碎裂图经 0.12s 过渡落进 0.18–0.42 的呼吸保持（入场末帧不能直接跳到保持值），红菱形依次心跳，裂纹网压在层数点之下画。三张贴图（本地 `weakness_break_cracks.png`、本体 `vfx_rock_shatter_shine_01.png` 与 `common_outward_streaks.png`）进战斗预载集。Hover 时 `NHoverTipSet.CreateAndShow` 弹能力同款 tips，移除后淡出。施加能力用 `silent: true`，避免无图标却有受击抖动。 |
 | 调试 | `break 2` / `break 4` / `break self 3` / `break clear`（`BreakConsoleCmd`）。 |
 
-## 12. 演奏区槽位的视觉形态（做特效/UI 前必读）
+## 12. 演奏区槽位与特效接入契约
 
-槽位不是「方形卡槽」，而是一条条**斜切平行四边形播放列表行**；设计演奏区特效（冻结、激活、落位高亮）时按下面的形态，不要按方块画。
+本节是演奏区槽位几何与演奏特效的接入契约，以及现有实现的索引。槽位不是方形卡槽，而是斜切平行四边形播放列表行。
 
-| 项 | 事实 | 出处 |
+| 项 | 契约 | 出处 |
 |---|---|---|
-| 单行尺寸 | `NPerformItem` 局部 **160×50**（宽度按卡名自适应，`MinimumItemWidth = 160`）；`NPerformArea.ItemScale` 默认 **0.7** → 实渲染约 **112×35** | `perform_item.tscn`、`NPerformItem.UpdateAdaptiveWidth`、`NPerformArea.ItemScale` |
-| 斜切 | `parallelogram_clip.gdshader` 的 `slant_slope = 0.3` → 上下各偏移约 `0.3 × 高 / 2`（35px 高时约 5.25px） | `shaders/parallelogram_clip.gdshader` |
-| 行内组成 | 斜切卡面、点阵、渐变遮罩与白色标题（28px），底色带向外伸出。右列水平镜像，标题反向翻转以保持正读。 | `perform_item.tscn`、`NPerformItem.ApplyTitleMirror` |
-| 分组与列 | 四组 × 3 行，贴命中框左右两侧成**两列**：左列 **C（上）/ D（下）**，右列 **F（上）/ G（下，镜像）**；同一列上下两组在竖直中段留约 5px 缝 | `MutsumiPerformScheme` 的 `PerformSlotCorner`、`NPerformArea.GetItemPosition` |
-| 间距 | 行距 `ItemSpacing(70) × ItemScale` ≈ **49px**；列与命中框边缘 `SlotHitboxGap = 10px`；`PerformAreaAnchor.HitboxCenter` 表示演奏区坐标原点在命中框中心 | `NPerformArea` |
-| 分组提线 | 按画面高度取每组最上行，线头挂在斜切顶边两端。空间紧张时改挂首行两侧，同组相邻行仅在间隙中露出短线。已解开的相邻组仍参与净空计算。 | `MutsumiPlaylistFreezeVfx`、`PerformRowShape` |
-| 行坐标获取 | 槽位原点在靠近角色一侧的中点。用 `LocalSize` 与实际缩放计算行宽高，顶边坐标为原点纵坐标减半高。右列按 `IsMirroredCorner` 确定横向延展方向。 | `NPerformArea.TryGetGroupRows` |
+| 单行尺寸 | `NPerformItem.LocalSize` 高 50、最小宽 160（`MinimumItemWidth = 160`，宽度随卡名自适应）；`NPerformArea.ItemScale` 默认 0.7，实渲染约 112×35 | `BangDreamInSpire/BangDreamInSpire/scenes/perform_item.tscn`、`NPerformItem.UpdateAdaptiveWidth`、`NPerformArea.ItemScale` |
+| 斜切 | `parallelogram_clip.gdshader` 与 `PerformRowShape.SlantSlope` 同为 `slant_slope = 0.3`，顶/底边水平偏移 `0.3 × 行高`；右列 `Scale.x = -ItemScale` 镜像，标题反向翻转保持正读 | `BangDreamInSpire/BangDreamInSpire/shaders/parallelogram_clip.gdshader`、`NPerformItem.ApplyLayoutScale` |
+| 槽位原点 | 原点在靠近角色一侧的中点：左列右中点、右列镜像后左中点；`NPerformItem.GetSlotGlobalCenter()` 返回卡面中心 | `BangDreamInSpire/Scripts/Nodes/SubNode/NPerformItem.cs`、`NPerformArea.TryGetGroupRows` |
+| 分组与列 | `IPerformScheme` 用 `PerformSlotCorner` 定锚：C=TopLeft、D=BottomLeft、F=TopRight、G=BottomRight，左右各成列、右列镜像；左右锚点距命中框 `SlotHitboxGap = 10px` | `ItsCrychic/Scripts/Character/PerformSchemes/MutsumiPerformScheme.cs`、`NPerformArea.GetItemPosition` |
+| 行距与定锚 | 同组相邻行按 `ItemSpacing(70) × ItemScale`（默认约 49px）叠放，首行中心距命中框顶/底 `ItemHeight/2 = 32px`；演奏区整体由 `PerformAreaPlacement` 放在 `LeftOfHitbox`（默认，`VfxSpawnPosition` 左侧加 `Hitbox.Size.X / 2 + HorizontalMargin`）或 `HitboxCenter` | `BangDreamInSpire/Scripts/Nodes/NPerformArea.Layout.cs`、`BangDreamInSpire/Scripts/Nodes/PerformAreaMechanic.cs` |
+| 行坐标获取 | `NPerformArea.TryGetGroupRows(descriptor, out rows, out mirrored)` 是分组行坐标入口：返回每行 `Rect`（`LocalSize` 经实际缩放、按镜像定延展方向）与 `HangTilt`，右列由 `IsMirroredCorner` 定镜像 | `BangDreamInSpire/Scripts/Nodes/NPerformArea.Freeze.cs` |
+| 提线挂点 | 每组按画面高度取最上行，线头挂在斜切顶边（内缩 9px）；净空不足时改挂首行两侧，同组相邻行只在重合宽度内露短线；已解开的相邻组仍参与净空计算，`PerformRowShape` 提供斜切顶边与角点 | `ItsCrychic/Scripts/Nodes/VFX/MutsumiPlaylistFreezeVfx.cs`、`ItsCrychic/Scripts/Utils/PerformRowShape.cs` |
+| 命中框锚点 | 槽位与命中框关系由方案控制：左/右列按 `GetHitboxLeftX() - SlotHitboxGap` / `GetHitboxRightX() + SlotHitboxGap` 摆位，未镜像以右缘、镜像以左缘贴锚点 | `NPerformArea.GetItemPosition` |
 
-### 12.1 演奏反馈：元素之印（Symbol 系列）
+### 12.1 演奏反馈接入契约（元素之印 / Symbol 系列）
 
-`PerformManager.PerformCard` → `PlayPerformFlashVfx` → `NPerformArea.PlayFlashVfx(card)` 是演奏反馈的
-**唯一触发点**（即兴牌入场表现结束后立即演奏，走同一条路）。这里先问卡牌要不要专属反馈：
+触发点唯一：`PerformManager.PerformCard` → `PlayPerformFlashVfx` → `NPerformArea.PlayFlashVfx(card)`（即兴牌入场后走同一条路）。槽位特效在解算槽位几何之后由 `TryPlaySlotVfx` 解析，未命中才回落通用扫光。
 
-| 项 | 事实 | 出处 |
+| 项 | 契约 | 出处 |
 |---|---|---|
-| 声明 | 卡牌实现 `IPerformSlotVfxCard.PerformSlotVfxKey`，只返回一个**登记键**（五元素键见内容包 `PerformSlotVfxKeys`） | `Scripts/Interfaces/CardAugment/IPerformSlotVfxCard.cs` |
-| 键→场景 | `PerformSlotVfxRegistry`：`Register(key, scenePath, preload)` 登记、`TryResolve` 解析；五元素等具体场景由内容模组 `Initialize()` 登记 | `Scripts/Utils/Infos/PerformSlotVfxRegistry.cs` |
-| 场景契约 | 场景根节点实现 `IPerformSlotVfx.ConfigureSlot(size, transform)`；继承内容包 `PerformSealVfx` 即自动满足 | `Scripts/Interfaces/Mechanics/IPerformSlotVfx.cs` |
-| 回落 | 键为空/未登记、场景缺失、或根节点不实现契约 → 通用 `perform_flash_vfx.tscn`（后两种情况打 Warn，不静默） | `NPerformArea.TryPlaySlotVfx` |
-| 预载 | 默认 `preload: true` 随战斗预载；五套印框由内容模组登记时自动加进预载集 | 同 registry |
-| 布局 | `PerformSealVfx.ConfigureSlot(slotSize, slotRelativeTransform)`；横向按 `slotSize / 160` 铺开，笔粗细不缩放；**注入的变换必须带槽位自身位移**，否则会被重置到容器原点 | `ItsCrychic/Scripts/Nodes/VFX/PerformSealVfx.cs` |
-| 时长 | `LifeTime = 0.56s`（要求 ≤ 0.6s）：0.42s 各层归零，0.50s 印框收完，录帧核对 0.56s 后无残留 | 同左 |
+| 声明 | 卡牌实现 `IPerformSlotVfxCard.PerformSlotVfxKey`，只返回登记键 | `BangDreamInSpire/Scripts/Interfaces/CardAugment/IPerformSlotVfxCard.cs` |
+| 登记与解析 | `PerformSlotVfxRegistry.Register(key, scenePath, preload = true)`：键全局唯一（重复登记抛 `InvalidOperationException` 并带出占用路径），建议 `模组.用途`；默认按 `perform_slot_vfx_{key}` 加入战斗预载；`TryResolve` 对空键/未登记返回 false | `BangDreamInSpire/Scripts/Utils/Infos/PerformSlotVfxRegistry.cs` |
+| 场景契约 | 场景根实现 `IPerformSlotVfx.ConfigureSlot(Vector2 slotSize, Transform2D slotTransform)`；继承 `PerformSealVfx` 即自动满足 | `BangDreamInSpire/Scripts/Interfaces/Mechanics/IPerformSlotVfx.cs`、`ItsCrychic/Scripts/Nodes/VFX/PerformSealVfx.cs` |
+| 尺寸与变换 | 入树前注入未缩放槽位尺寸与相对演奏区变换；`PerformSealVfx` 按 `slotSize / (160×50)` 铺开几何且不缩放笔粗，并把节点 `Transform` 直接设为注入变换，因此变换必须自带槽位位移；预览态保留作者摆放。`LifeTime = 0.56s`（上限 0.6s） | 同左 |
+| 回落 | 键空/未登记、场景文件缺失 → 静默回落 `BangDreamInSpire/BangDreamInSpire/scenes/vfx/perform_flash_vfx.tscn`；根节点不实现 `IPerformSlotVfx` → 打 Warn 后回落；回落同样调用 `ConfigureSlot` | `BangDreamInSpire/Scripts/Nodes/NPerformArea.cs` 的 `TryPlaySlotVfx` / `PlayFlashVfx` |
+| 五元素键 | `PerformSlotVfxKeys`：`symbol.fire` / `symbol.wind` / `symbol.water` / `symbol.earth` / `symbol.stars`；内容模组 `ItsCrychic/ItsCrychic.cs` 的 `Initialize()` 为每键同时登记槽位与身印场景，默认预载 | `ItsCrychic/Scripts/Utils/PerformSlotVfxKeys.cs`、`ItsCrychic/ItsCrychic.cs` |
+| 素材 | BODY：`res://images/vfx/dot.png`、`res://images/vfx/light.png`、`res://images/vfx/globby_spark.png`、`res://images/vfx/fire/flame_paricle_tex.png`、`res://images/vfx/fire/cinder_particle.png`、`res://images/vfx/fire/fire_base_pointy.png`、`res://images/vfx/shared_use/blur_diamond_vfx.png`、`res://images/packed/vfx/generic/sparkle_2.png`；LOCAL：`ItsCrychic/ItsCrychic/images/vfx/star_322.png`（`uid://j3vv37w6ctqs`） | 五套印框场景 |
 
-**五张共用一条时间线**（改 `PerformSealVfx` 的常量等于改整套设计语言）：墨带扫过 → 印框边缘吃光 →
-中心落印白热点（峰值 0.10s，唯一峰值）→ 元素墨迹散尽。元素差异只在三条通道上：
-**墨的运动方向 / 颗粒形态 / 节拍数**（火 2、风 1、水 3、土 1、星 3）；配色与材料取自各自卡图。
-
-土的「运动」是**无序簇生**而不是一次统一朝向的斜掠：每支草刃的 rotation（朝向）、spin（翻转方向）、
-`EndOffset`（落点）、`StartTime`（起跑时刻）与尺寸都刻意错开，并混入几支只抽一小截的矮株，
-读成一丛各长各的草。改土之印的数据时别把它们收敛成同一个方向——那是这张牌唯一的"生长"语汇。
-
-| 卡 | 元素 | 场景 | 墨的运动 | 节拍 |
+| 卡 | 元素 | 键 | 槽位场景 | 身印场景 |
 |---|---|---|---|---|
-| Symbol I | 火 | `perform_seal_fire_vfx.tscn` | 向上舔 | 2 |
-| Symbol II | 风 | `perform_seal_wind_vfx.tscn` | 向两端甩 | 1 |
-| Symbol III | 水 | `perform_seal_water_vfx.tscn` | 先溅后落 | 3 |
-| Symbol IV | 自然 | `perform_seal_earth_vfx.tscn` | 无序簇生（朝向与落点不齐） | 1 |
-| Ether | 群星 | `perform_seal_stars_vfx.tscn` | 逐点亮、放射 | 3 |
+| Symbol I | 火 | `symbol.fire` | `ItsCrychic/ItsCrychic/scenes/vfx/perform_seal_fire_vfx.tscn` | `ItsCrychic/ItsCrychic/scenes/vfx/perform_body_fire_vfx.tscn` |
+| Symbol II | 风 | `symbol.wind` | `ItsCrychic/ItsCrychic/scenes/vfx/perform_seal_wind_vfx.tscn` | `ItsCrychic/ItsCrychic/scenes/vfx/perform_body_wind_vfx.tscn` |
+| Symbol III | 水 | `symbol.water` | `ItsCrychic/ItsCrychic/scenes/vfx/perform_seal_water_vfx.tscn` | `ItsCrychic/ItsCrychic/scenes/vfx/perform_body_water_vfx.tscn` |
+| Symbol IV | 自然/土 | `symbol.earth` | `ItsCrychic/ItsCrychic/scenes/vfx/perform_seal_earth_vfx.tscn` | `ItsCrychic/ItsCrychic/scenes/vfx/perform_body_earth_vfx.tscn` |
+| Ether | 群星 | `symbol.stars` | `ItsCrychic/ItsCrychic/scenes/vfx/perform_seal_stars_vfx.tscn` | `ItsCrychic/ItsCrychic/scenes/vfx/perform_body_stars_vfx.tscn` |
 
-**接入一种新的演奏反馈**（不改核心演奏流程）：
+新增槽位反馈不改核心演奏流程：
 
-1. 场景根节点挂 `PerformSealVfx` 复用统一时间线；或自己写一个实现 `IPerformSlotVfx` 的 `Node2D`。
-2. 内容模组 `Initialize()` 里登记：`PerformSlotVfxRegistry.Register("crychic.freeze", "res://ItsCrychic/scenes/vfx/xxx.tscn");`
-   （`Register` 默认把它加进战斗预载集，避免首次演奏时在主线程同步加载。）
-3. 卡牌实现 `IPerformSlotVfxCard`：`public string? PerformSlotVfxKey => "crychic.freeze";`
-4. 键**全局唯一**（重复登记直接抛错，错误信息带出已占用的路径），建议用 `模组.用途` 形式；
-   五元素键常量在内容包 `ItsCrychic/Scripts/Utils/PerformSlotVfxKeys.cs`；其他角色复用时由各自内容包登记对应场景。
+1. 场景根挂 `PerformSealVfx` 复用统一时间线，或自写实现 `IPerformSlotVfx` 的 `Node2D`。
+2. 内容模组 `Initialize()` 调 `PerformSlotVfxRegistry.Register(key, "res://.../xxx.tscn")` 登记并默认预载，同键登记身印场景。
+3. 卡牌实现 `IPerformSlotVfxCard` 返回该键；键全局唯一，建议 `模组.用途`。
 
-**层级**（场景节点名即契约）：`Flow`（MIX 墨带，`perform_seal_ink.gdshader`）／`Rim`（ADD 边缘吃光，
-`perform_seal_rim.gdshader`）／`Wash`（ADD 柔光）／`Core`（ADD 白热点）／`Streaks/*`
-（`PerformSealStreak`：一笔带方向的残影）／`Emitters/*`（`PerformSealEmitter`：挂在第 N 拍发射的粒团）。
+### 12.2 演奏身印接入契约（落在演奏者身上）
 
-**为什么必须有 MIX 墨带**：槽位卡面是卡图本身，米白（风）/浅蓝（水）时加法层读不出颜色；墨带是这两张
-牌唯一的元素色来源，也让「演奏」读成一个有方向的经过动作（另见 `docs/vfx-authoring.md` 5.1 第五、六条）。
-
-**素材来源**：不新增 PNG。加法高光全部引用本体贴图（`res://images/vfx/dot.png`、`light.png`、
-`globby_spark.png`、`fire/flame_paricle_tex.png`、`fire/cinder_particle.png`、`fire/fire_base_pointy.png`、
-`shared_use/blur_diamond_vfx.png`、`packed/vfx/generic/sparkle_2.png` → BODY），四芒星主星用工程既有
-`res://ItsCrychic/images/vfx/star_322.png`（LOCAL）；两个 shader 为新绘、随仓库入库。
-
-### 12.2 演奏身印（落在演奏者身上的同一枚印）
-
-槽位印框演在左侧演奏区的牌位上，身印演在**演奏者本人**身上：同一刻、同一配色、同一节拍数。
-
-| 项 | 事实 | 出处 |
+| 项 | 契约 | 出处 |
 |---|---|---|
-| 触发 | 与槽位印框同一触发点——`NPerformArea.PlayFlashVfx` 在解算槽位几何**之前**调用 `PerformBodyVfxRegistry.TryPlay(card)`（身印不依赖槽位布局）。`PerformManager` 不直接引用 Nodes 层，避免撞架构规则 H3 | `Scripts/Nodes/NPerformArea.cs`、`Scripts/Utils/Infos/PerformBodyVfxRegistry.cs` |
-| 元素键 | 复用卡牌已声明的 `IPerformSlotVfxCard.PerformSlotVfxKey`：一个元素键同时驱动两处反馈，牌上不必再声明一次 | `PerformBodyVfxRegistry.TryResolve` |
-| 锚点/定尺 | `NCreature.Hitbox` 的世界矩形（各角色 `%Bounds` 换算）：中心作节点 `GlobalPosition`，尺寸作设计基准 **320×300** 的缩放比例；节点挂 `NCombatRoom.CombatVfxContainer`（`ZIndex = -9`，在角色之上），与本体 `NPowerAppliedBuffVfx` 同一套定位方式 | `ItsCrychic/Scripts/Nodes/VFX/PerformBodyVfx.cs` 的 `ConfigureBody` |
-| 时长 | `LifeTime = 0.56s`；五套场景录帧核对 0.567s 与 t=0 逐像素相同（无残留） | 五套 `perform_body_*_vfx.tscn` |
-| 缺失 | 未登记元素、战斗房间/角色节点不可用、hitbox 尺寸为 0、场景缺失 → **静默跳过**：身印是加成表现，绝不能影响演奏结算 | 同左 |
-| 预载 | `PerformBodyVfxRegistry.Register(key, scenePath)` 由内容模组 `Initialize()` 登记，默认把五套加入战斗预载集 | `ItsCrychic/ItsCrychic.cs`、`Scripts/Utils/Infos/PerformBodyVfxRegistry.cs` |
+| 触发 | 与槽位印框同一触发点；`NPerformArea.PlayFlashVfx` 在解算槽位几何之前调用 `PerformBodyVfxRegistry.TryPlay(card)`（身印不依赖槽位布局），`PerformManager` 不直接引用 Nodes 层 | `BangDreamInSpire/Scripts/Nodes/NPerformArea.cs` |
+| 元素键 | 复用 `IPerformSlotVfxCard.PerformSlotVfxKey`，一个键同时驱动槽位与身印，牌上不重复声明 | `BangDreamInSpire/Scripts/Utils/Infos/PerformBodyVfxRegistry.cs` |
+| 登记与预载 | `PerformBodyVfxRegistry.Register(key, scenePath, preload = true)` 由内容模组 `Initialize()` 登记，键全局唯一；默认按 `perform_body_vfx_{key}` 加入战斗预载 | 同左、`ItsCrychic/ItsCrychic.cs` |
+| 锚点与定尺 | 取 `NCreature.Hitbox` 世界矩形：`ConfigureBody(center, size)` 注入中心 `Hitbox.GlobalPosition + Hitbox.Size / 2` 与世界尺寸；设计基准 **320×300**（`DesignBodySize`），按尺寸比例缩放。节点挂 `NCombatRoom.CombatVfxContainer`（本体容器 `ZIndex = -9`，位于角色之上） | `ItsCrychic/Scripts/Nodes/VFX/PerformBodyVfx.cs`、`PerformBodyVfxRegistry.TryPlay` |
+| 场景契约 | 根节点实现 `IPerformBodyVfx.ConfigureBody(center, size)`；脚本 `ItsCrychic/Scripts/Nodes/VFX/PerformBodyVfx.cs`，五套身印场景同 12.1 表，`LifeTime = 0.56s`（上限 0.6s） | 同左 |
+| 新元素接入 | 内容模组为同一键同时登记槽位场景与身印场景；卡牌仍只实现 `IPerformSlotVfxCard` 声明一次键 | 同左 |
+| 缺失语义 | 编辑器态、卡不实现接口、键未登记、战斗房间/角色节点不可用、hitbox 尺寸 ≤0、场景缺失 → 静默跳过，不影响演奏结算；根节点不实现 `IPerformBodyVfx` → Warn 后跳过 | `PerformBodyVfxRegistry.TryPlay` |
 
-**层与时间线**：`Flow`（MIX 墨带，纵向档：自脚底升过身体、在头顶之上淡出，0.02–0.40s）／`Stamp`（ADD，
-**与槽位印框同一只 `perform_seal_rim.gdshader` 的横向档**，108×48 落在胸口，0.10–0.38s——「同一枚印按在奏者身上」）／
-`Wash`（ADD 体色柔光）／`Core`（ADD 白热点，峰值 0.14s，比槽位落印晚约 0.04s）／`Streaks`·`Emitters`
-（与槽位完全同一批脚本与素材）。元素差异仍只落在**运动方向 / 颗粒形态 / 节拍数**，且与槽位版逐条对应：
+### 12.3 卡牌专属特效：震荡
 
-| 卡 | 元素 | 身印运动 | 颗粒位置 | 节拍 |
-|---|---|---|---|---|
-| Symbol I | 火 | 火舌自腰腿窜过头顶 | 腰→头顶 | 2 |
-| Symbol II | 风 | 长丝横穿身体 | 全高、头顶也有一条 | 1 |
-| Symbol III | 水 | 水珠自头顶上方滴落穿过身体 | 头顶→腰 | 3 |
-| Symbol IV | 自然 | 草刃自脚底各处向外抽，朝向与方向不齐 | 脚→肩上 | 1 |
-| Ether | 群星 | 星点逐亮点起、漂开 | 胸→头顶 | 3 |
+| 项 | 契约 / 索引 |
+|---|---|
+| 触发入口 | `ItsCrychic/Scripts/Cards/Saki/Attack/Oscillation.cs` 的 `OnPlay`：`WithAttackerFx` 建 `OscillationWaveVfx`，`WithWaitBeforeHit` 等飞行，`WithHitVfxNode` 每目标建 `OscillationHitVfx`；`RegisterArchaicToothTranscendence` 关联先古牌 `Surge` |
+| 场景 / 脚本 | `ItsCrychic/ItsCrychic/scenes/vfx/oscillation_wave_vfx.tscn` ↔ `ItsCrychic/Scripts/Nodes/VFX/OscillationWaveVfx.cs`；`ItsCrychic/ItsCrychic/scenes/vfx/oscillation_hit_vfx.tscn` ↔ `ItsCrychic/Scripts/Nodes/VFX/OscillationHitVfx.cs`；共用 `ItsCrychic/Scripts/Nodes/VFX/SoundWaveChord.cs`、`ItsCrychic/Scripts/Nodes/VFX/SoundWaveRibbon.cs`、`ItsCrychic/Scripts/Nodes/VFX/SoundWaveImpact.cs`、`ItsCrychic/Scripts/Nodes/VFX/SoundWaveEcho.cs`；两幕均为 `Node2D` |
+| 时序约束 | 击弦点 `SoundWaveChord.AnchorOffset = (114, -36)`；蓄势用 `AttackAnimWait(AttackAnimDelay)`，飞行时长 `FrontTravelSeconds` 与 `WithWaitBeforeHit` 双端共用；`SoundWaveChord.Wait` 区分 Fast/Instant（震荡标准 0.15 + 0.15、快速 0.075 + 0.1275、瞬时两段归零）；各受击目标同拍命中 |
+| 余音 | 卡牌在伤害结算后按 `gainPerEnemy × CombatState.HittableEnemies.Count` 走 `SecondaryResourceCmd.Gain`；命中幕按每目标 `gainPerEnemy` 展示回程球（升级后 2 颗），击杀会使入账与球数不同 |
+| 失效 / 定尺 | `TestMode` 或角色节点缺失时 `Create` 返回 null；命中幕按 `SoundWaveImpact.Fit(target.Hitbox.Size)` 适配；回程与收束独立于伤害结算。收束环与加色材质见 12.4 共用素材表 |
+| 预载 / Studio | `ItsCrychic/ItsCrychic.cs` 登记 `sakiko_oscillation_wave` / `sakiko_oscillation_hit`；复放 `python3 tools/vfx/studio.py preview --project content oscillation`，预设 [oscillation.json](../ItsCrychic/Studio/oscillation.json) |
 
-**为什么身上不留大印框**：槽位的斜切印框是「牌」的形；把同一个大框照搬到角色身上会读成一块罩住人的
-玻璃板/画框（实测录帧结论）。所以身印只在胸口留一枚**与槽位同尺寸的小印**，大框留在牌上——两处反馈
-靠这只小印、同一对 shader、同一套配色与节拍认亲。相关实现坑见 `docs/vfx-authoring.md` 5.1 第七条。
+### 12.4 卡牌专属特效：激荡
 
-### 12.3 卡牌专属特效：震荡（击弦与群体火花）
+| 项 | 契约 / 索引 |
+|---|---|
+| 触发入口 | `ItsCrychic/Scripts/Cards/Saki/Attack/Surge.cs`：`OnPlay` 快照 `HittableEnemies`，`WithHitCount(hitCount)` 逐击结算；`WithAttackerFx` 每击建 `SurgeWaveVfx`；`BeforeAttackHit` 收窄单目标、应用 `10 × 2^i`（升级 `12 × 2^i`）倍率并建 `SurgeHitVfx`；`AfterAttackHit` 每击入账 3 点余音 |
+| 场景 / 脚本 | `ItsCrychic/ItsCrychic/scenes/vfx/surge_wave_vfx.tscn` ↔ `ItsCrychic/Scripts/Nodes/VFX/SurgeWaveVfx.cs`；`ItsCrychic/ItsCrychic/scenes/vfx/surge_hit_vfx.tscn` ↔ `ItsCrychic/Scripts/Nodes/VFX/SurgeHitVfx.cs`；复用 `SoundWaveChord` / `SoundWaveRibbon` / `SoundWaveImpact` / `SoundWaveEcho`；两幕均为 `Node2D` |
+| 时序 / 同步约束 | `WithHitVfxNode` 在多目标时会早于 hook 收窄目标、给每个存活敌人建节点，故命中幕只能在 `BeforeAttackHit` 按 `context.Targets` 创建并挂 `target.GetVfxContainer()`；`AfterAttackHit` 的资源入账放在伤害后，避免溢出转换拉长下一击间隔；`SurgeWaveVfx.HitWaitFast/HitWaitStandard` 与 `WithWaitBeforeHit` 共用（标准 0.15/0.12、快速 0.075/0.08、瞬时两段各 0.05） |
+| 传播规则 | 首击从琴键 `SoundWaveChord.AnchorOffset` 发出；上一名敌人存活时从上一名命中框宽度的 30%（不超过半程）接力，死亡则退回奏者击发；波前数量按 `2^i`（上限 8），末击尾段 0.21s、其余 0.13s |
+| 预载 / Studio | `ItsCrychic/ItsCrychic.cs` 登记 `sakiko_surge_wave` / `sakiko_surge_hit`；复放 `python3 tools/vfx/studio.py preview --project content surge`，预设 [surge.json](../ItsCrychic/Studio/surge.json) |
+| 素材 provenance | 见下方共用表 |
 
-祥子在琴键右端击弦，一道蓝白声波贯穿敌阵。整排敌人同拍迸出暖金和冰蓝火花，火星沿不同方向散开。
-蓝色余音球从各自的命中点飞回祥子。声波只表现传播，命中点用短闪和火花交代冲击。
-
-**触发与时序**
-
-[震荡](../ItsCrychic/Scripts/Cards/Saki/Attack/Oscillation.cs) 是祥子的初始攻击，1 费，对全体造成 8 点基础伤害。
-`RegisterArchaicToothTranscendence` 将它与先古牌「激荡」关联。
-
-- `WithAttackerFx` 创建一次 `OscillationWaveVfx`。击弦等待取角色的 `AttackAnimDelay`，飞行时间与
-  `WithWaitBeforeHit` 共用 `FrontTravelSeconds`。普通模式为 0.15 + 0.15 秒，快速模式为 0.075 + 0.1275 秒，
-  瞬时模式两段均为 0 秒。
-- `WithHitVfxNode` 为每个受击目标创建 `OscillationHitVfx`。各目标同拍命中，火花的角度、大小和消散速度由来波方向、
-  与演奏者的距离及命中框尺寸决定。两幕均继承 `Node2D`，由内容模组 `ItsCrychic.cs` 注册进战斗预载集。
-- 每个目标显示 1 颗余音球，升级后显示 2 颗。实际获得的余音由 `SecondaryResourceCmd.Gain` 按攻击结算后的
-  `HittableEnemies.Count × gainPerEnemy` 计算。击杀会使入账数量与画面中的球数不同。
-
-**各幕相对时间**
-
-| 场景 | 节点 | 动作 | 时间 |
-|---|---|---|---|
-| `oscillation_wave_vfx` | `Chord`、`Chord/Core` | 琴弦拉紧，在离弦处闪出暖光并回弹 | 蓄势开始至离弦后 0.09 秒 |
-| `oscillation_wave_vfx` | `Packet/Span` 及其实例 | 主波和反相细线沿相邻目标连续展开 | 离弦至命中，抵达后约 0.05 秒淡出，0.13 秒释放 |
-| `oscillation_hit_vfx` | `Front`、`Fringe` | 短星芒收缩，冷暖火星以不同初速飞散 | 命中起约 0.17–0.25 秒，星芒持续其中的 58% |
-| `oscillation_hit_vfx` | `Notes/Note0..2` 下的 `Orb`、`Trail` | 玻璃球沿弧线回程，短拖尾随航向收细 | 约 0.17 秒起，按距离错开至多 0.018 秒，第二颗晚 0.05 秒，各飞行 0.26 秒 |
-| `oscillation_hit_vfx` | `Absorb/Ring` | 有余音时在演奏者身前收束 | 0.44–0.58 秒 |
-
-**与激荡共用的实现**
-
-`SoundWaveChord` 将击弦点放在演奏者的 `VfxSpawnPosition + (114, -36)`。
-`SoundWaveRibbon` 将世界落点转为局部坐标，在琴键两侧分别按水平距离排序。
-`oscillation_pressure_wave` 按累计路程保持相位连续，振幅随目标高度调整，在落点处收窄。
-`SoundWaveImpact` 驱动短闪和火花，震荡的短闪使用 `oscillation_interference`，两张牌的火花共用 `oscillation_wavefront`。
-
-`SoundWaveEcho` 驱动回程，`oscillation_echo_orb` 和 `oscillation_echo_trail` 绘制球壳、高光和锥形尾迹。
-震荡前两颗球的画布边长为 78、69 px，第二颗沿浅弧返回。收束环贴图的来源见 §12.4。
-在内容工程 Studio 用 `python3 tools/vfx/studio.py preview --project content oscillation` 复放[三目标预设](../ItsCrychic/Studio/oscillation.json)。
-预设在 0.20 秒起手，0.50 秒同时命中。将各命中事件的 `echoes` 设为 2 可查看升级效果。
-
-### 12.4 卡牌专属特效：激荡（震荡的先古升格）
-
-「激荡」沿用「震荡」的击弦、声波和火花。声波在敌人之间接力，每击增加一根琴弦，波前数量随伤害翻倍。
-命中时蓝金星芒迸出火星与碎晶，末击向两侧散得更远。每击有三颗蓝色余音球飞回祥子。
-
-**触发与时序**
-
-[Surge.cs](../ItsCrychic/Scripts/Cards/Saki/Attack/Surge.cs) 在出牌时记录可命中敌人的顺序。
-这张 1 费攻击牌按快照逐个命中，第 `i` 个目标从 0 计，基础伤害为 `10 × 2^i`，升级后为 `12 × 2^i`。
-
-- `WithAttackerFx` 每击创建一次 `SurgeWaveVfx`。蓄势时长取 `AttackAnimWait`，飞行时长取 `TravelSeconds`，与 `WithWaitBeforeHit` 共用逐击等待常量。
-  祥子普通模式两段各为 0.15、0.12 秒，快速模式各为 0.075、0.08 秒。瞬时模式跳过结算等待，两段动画各压到 0.05 秒，可能叠在同一轮结算中。
-- `BeforeAttackHit` 根据 `HitIndex` 选定快照中的单个敌人，应用伤害倍率，并在该目标的 `VfxSpawnPosition` 创建 `SurgeHitVfx`。
-  多目标的 `WithHitVfxNode` 早于目标收窄执行，会给每个存活敌人都创建命中幕。
-- `AfterAttackHit` 每击给予 3 点余音。资源溢出转换可能拉长下一击前的间隔。两幕均继承 `Node2D`，回波动画独立于资源结算。
-
-**传播与接力**
-
-- 首击从琴键发出。`Surge.PreviousLiveTarget` 选取仍存活的上一名敌人。接力起点朝下一个目标偏移上一个
-  命中框宽度的 30%，最多半程，避免近距离反向。上一名敌人死亡时从琴键重新击发，保留当前击次的强度。
-- `Ribbon/Span` 在蓝白声波中加入金色谐波。`Packet` 沿来波方向展开压缩波前，按 `2^i` 从 1 道增至
-  2、4、8 道，上限 8 道。琴弦数量为 `i + 1`，上限 8 根。抵达时波前半高收至目标命中框高度的 40%，
-  限制在 39–94 px。波前随接触消退，给火花让出落点。
-- 每击加强短闪和散射，末击额外向两侧撒出 8 枚火星。火花持续时间以震荡为基准，前四击每击延长 0.013 秒，
-  末击再延长 0.046 秒。碎晶亮度较低，留出火花的轮廓。回波球的画布边长为 94、85、76 px。
-
-**各幕相对时间**
-
-| 场景 | 节点 | 动作 | 时间 |
-|---|---|---|---|
-| `surge_wave_vfx` | `Chord`、`Chord/Core` | 拉弦回弹，接力时减弱琴键处的亮度 | 蓄势开始至离弦后 0.09 秒 |
-| `surge_wave_vfx` | `Ribbon/Span`、`Packet` | 起伏的声波带着逐击增多的波前向目标推进 | 波前在蓄势时显形，抵达后约 0.03–0.04 秒淡出，声波约 0.05–0.09 秒淡出，整幕在抵达后 0.13 秒释放，末击为 0.21 秒 |
-| `surge_hit_vfx` | `Front`、`Fringe` | 蓝金交叉短闪、火花和末击外层火星 | 命中起约 0.18–0.35 秒，星芒持续其中的 58% |
-| `surge_hit_vfx` | `Shards/Shard0..11` | 碎晶从 4 片起，每击增加 2 片，末击额外 3 片，最多 12 片 | 0.025–0.255 秒 |
-| `surge_hit_vfx` | `Notes/Note0..2` 下的 `Orb`、`Trail` | 按本击余音量显示 0–3 颗回波球 | 从 0.17 秒起每隔 0.05 秒出发一颗，各飞行 0.26 秒 |
-| `surge_hit_vfx` | `Absorb/Ring` | 有余音时在演奏者身前收束 | 0.44–0.58 秒 |
-
-**素材与复放**
-
-`surge_pressure_wave` 绘制两张牌的琴弦和激荡的压缩波前，`surge_impact_front` 绘制激荡的命中短闪。
-声波、火花和余音球共用 §12.3 的 shader。两幕由内容模组 `ItsCrychic.cs` 注册进战斗预载集。
-
-| 用途 | 资源与来源 | SHA-256 |
+| 素材 | 归属 / 路径 / UID | 来源 |
 |---|---|---|
-| 激荡碎晶 | 内容包 LOCAL，`ItsCrychic/ItsCrychic/images/vfx/oscillation/oscillation_shard.png`，`uid://2412o0k2j8wd`，Polaris `fx_301403_tex_002`，`9d0b74d2-b8d6-4580-a163-79ee596bd38e`，2×2 图集 | `cb03ad66b156a2f668137311529dc9fcc6ac782d1044dc2082a5d16bd72e9143` |
-| 两张牌的收束环 | 工程 LOCAL，`images/vfx/whiteRing.png`，`uid://cuaw8f1xw0rsa`，更早来源未记录 | `e1238122d25922a550cbb9a4360e5f09b0f516355eb582fa9e804a9e020fd0ab` |
-| 激荡碎晶和收束环的加色材质 | 本体 BODY，`res://themes/canvas_item_material_additive_shared.tres` | 按本体 `uid://c4ycqv0gdxvmr` 引用 |
+| 激荡碎晶 | LOCAL `ItsCrychic/ItsCrychic/images/vfx/oscillation/oscillation_shard.png`，`uid://2412o0k2j8wd` | Polaris `fx_301403_tex_002`（`9d0b74d2-b8d6-4580-a163-79ee596bd38e`，2×2 图集）；SHA-256 `cb03ad66b156a2f668137311529dc9fcc6ac782d1044dc2082a5d16bd72e9143` |
+| 两牌收束环 | LOCAL `ItsCrychic/ItsCrychic/images/vfx/whiteRing.png`，`uid://cuaw8f1xw0rsa` | 更早来源未记录；SHA-256 `e1238122d25922a550cbb9a4360e5f09b0f516355eb582fa9e804a9e020fd0ab` |
+| 加色材质 | BODY `res://themes/canvas_item_material_additive_shared.tres`，`uid://c4ycqv0gdxvmr` | 本体共享材质 |
 
-在内容工程 Studio 用 `python3 tools/vfx/studio.py preview --project content surge` 复放[三目标预设](../ItsCrychic/Studio/surge.json)。
-预设在 0.20、0.65、1.10 秒起手，在 0.47、0.92、1.37 秒触发命中。舞台和实战共用 `RelayOrigin`、`FitTarget` 与起手偏移。
-模拟击杀后的重新击发时，传播和命中两幕的 `from` 都填 `player`，保留相应的 `index`。
+### 12.5 卡牌专属特效：触键无影
 
-### 12.5 卡牌专属特效：触键无影（火花爆开 / 迟影 / 声波回声）
-
-「触键无影」是祥子的单体攻击（1 费、Uncommon、7 伤害 / 升级 9、`余音` 关键字），命中后按
-`TotalDamage + OverkillDamage` 获得余音。观感设计见 [设计书](touch-key-shadowless-vfx-design.md)。卡牌只保留命中幕，
-施法幕与独立回弦幕不再创建视觉节点。
-
-| 项 | 事实 | 出处 |
-|---|---|---|
-| 触发 | `TouchKeyShadowless.OnPlay` 通过 `WithHitVfxNode` 创建命中幕 | `ItsCrychic/Scripts/Cards/Saki/Attack/TouchKeyShadowless.cs` |
-| 时序 | 命中节点在伤害命令的目标结算时创建，命中峰值不依赖攻击者施法等待 | 同上 |
-| 余音 | 仍按 `TotalDamage + OverkillDamage` 获得资源，资源变化不额外播放卡牌专属节点 | 同上 |
-| 基类 | 命中幕是 `Node2D`，只负责视觉表现 | 按 §2 判定 |
-| 时长 | 命中幕 0.38s | `TouchKeyShadowlessHitVfx` |
-| 预载 | 单张命中特效场景由内容模组 `ItsCrychic.cs` 注册进战斗预载集 | `ItsCrychic/ItsCrychic.cs` |
-
-**形状语法：火花爆开，迟影追齐，回声收束**
-
-命中时，接触点爆开一组带深蓝外缘的暖桃色与白蓝色火花。接触点叠加白蓝冲击片、接触线和半环声波，形成唯一的视觉峰值。
-火花消失后，暗色声影和冷灰柔弧慢半拍追向接触点，最后由一段蓝色正弦声纹收束。
-
-| 阶段 | 节点 | 作用 | 起止 |
-|---|---|---|---|
-| 爆闪 | `DrawSparkBurst` / `Impact` | 程序化径向火花与 `fx_croceair1_tex_106.png` 在接触点爆开 | 0.018–0.210 |
-| 峰值 | `DrawContact` / `Impact` | 接触线、半环声波与 `fx_croceair1_tex_106.png` 在命中点短暂闪过 | 0.055–0.245 |
-| 迟影 | `DrawDelayedStroke` / `Shadow` | 暗色声影与 `fx_eriko1_skill0_tex_051.png` 慢半拍追齐 | 0.105–0.280 |
-| 回声 | `DrawResidualWave` | 程序化蓝色正弦声纹向前拉长并收束 | 0.190–0.380 |
-
-**定尺**：命中幕按目标 Hitbox 缩放，设计宽度为 260 px，最大可见宽度为 220 px，小型目标保留 0.68 的缩放下限。
-程序化线宽随体型缩放并设有下限，防止火花轮廓、接触线和回声在小型目标上消失。
-
-**素材来源**：素材来自 Polaris，已经导出为本地贴图并通过 `check_asset_origin.py` 判定为 `LOCAL`。
-
-| 贴图 | Polaris 资产 UUID | 用途 |
-|---|---|---|
-| `fx_eriko1_skill0_tex_051.png` | `af58f37c-627f-4002-ae3e-90c978788bd6` | 声波柔弧和迟影 |
-| `fx_croceair1_tex_106.png` | `f3ba1c48-c8ae-430f-88c3-c6b005fb3d10` | 命中峰值冲击片 |
-
-**已知限制**：
-
-- 连续出牌重叠、小型目标密集站位和 `FastMode = Instant` 仍需实战原速验收。
-- Studio 只验证命中特效的定位、尺寸和时间结构，不能替代真实战斗中的角色遮挡与伤害时序检查。
+| 项 | 契约 / 索引 |
+|---|---|
+| 触发入口 | `ItsCrychic/Scripts/Cards/Saki/Attack/TouchKeyShadowless.cs` 的 `OnPlay` 只通过 `WithHitVfxNode(t => TouchKeyShadowlessHitVfx.Create(t, caster))` 建命中幕；施法幕与独立回弦幕不建节点 |
+| 场景 / 脚本 | `ItsCrychic/ItsCrychic/scenes/vfx/touch_key_shadowless_hit_vfx.tscn` ↔ `ItsCrychic/Scripts/Nodes/VFX/TouchKeyShadowlessHitVfx.cs`，`Node2D`，`Life = 0.38s`；朝向取奏者→目标方向 |
+| 时序 / 余音 | 命中节点在伤害命令目标结算时创建；卡牌在攻击结算后按 `TotalDamage + OverkillDamage` 走 `SecondaryResourceCmd.Gain`，资源变化不额外播放专属节点；`TestMode` 或目标无节点时 `Create` 返回 null |
+| 定尺 | `DesignWidth = 260`、`TargetWidthRatio = 0.74`、`MaxVisibleWidth = 220`；`_bodyFit = clamp(min(hitbox.X × 0.74 / 260, hitbox.Y × 0.72 / 180, 220 / 260), 0.68, 1.10)` |
+| 预载 | `ItsCrychic/ItsCrychic.cs` 登记 `sakiko_touch_hit` 与三张本地贴图（`sakiko_touch_strike` 当前未参与播放） |
+| 素材 provenance | 两张参与播放的贴图均经 `.agents/skills/vfx-authoring/scripts/check_asset_origin.py` 判定为 LOCAL：`ItsCrychic/ItsCrychic/images/vfx/touch_key_shadowless/fx_eriko1_skill0_tex_051.png`（`uid://boh8co57egl5d`，Polaris `af58f37c-627f-4002-ae3e-90c978788bd6`）、`ItsCrychic/ItsCrychic/images/vfx/touch_key_shadowless/fx_croceair1_tex_106.png`（`uid://ckl3eybiwq72`，Polaris `f3ba1c48-c8ae-430f-88c3-c6b005fb3d10`） |
 
 ### 12.6 能力常驻特效：遗忘形态（月相）
 
-「遗忘形态」（3 费 Power、`PowerStackType.Single`）的常驻件：一轮月相停在肩后，最多三枚牌影沿有纵深的
-椭圆轨道绕月；每次**主动**打出 Attack 且成功从曲库消耗一张牌时，一枚牌影入月、月相圆满，直到该牌
-`AfterCardPlayed` 才落回真实余量。观感与状态语义见 [oblivion-form-vfx-design.md](oblivion-form-vfx-design.md)。
-
-| 项 | 事实 | 出处 |
-|---|---|---|
-| 触发（常驻） | `AfterApplied` → `ResolveMoonVfx()`：节点挂成生物 `Visuals` **之前**的兄弟位（与 `NLingeredOrbitVfx` 同法）。父级变换保证月轮跟着角色走、整组在角色之后，且不需逐帧追位置 | `ItsCrychic/Scripts/Power/Buff/OblivionFormPower.cs` |
-| 触发（吞牌） | `BeforeCardPlayed` 的**成功分支**（`CardCmd.Exhaust` 之后）→ `PlayConsume()`；`AfterCardPlayed` → `SettleAfterPlay()` | 同上 |
-| 刷新 / 移除 | `AfterPowerAmountChanged`（只认 `power == this`）→ 月缘轻亮：`Single` 叠加不会重跑 `AfterApplied`；`AfterRemoved` → `Dismiss()` 0.30s 退成朔月后回收 | 同上 |
-| 余量来源 | Power 注入 `Func<int>` 读 `BangDreamConst.ExtraDraw.GetPile(player).Cards.Count`，常驻每帧读一次，所以加牌/减牌不需要额外事件 | `ReadExtraDrawCount` |
-| 基类 | `Node2D`：常驻件不参与结算，也不在 `ModifyDamageMultiplicative` 里创建或驱动节点 | 按 §2 判定 |
-| 绘制 | 无贴图：月轮 / 牌影 / 地面反光各一支 `canvas_item` shader，逐帧只写 **instance uniform**（不碰共享材质） | 设计书 §10；实现见下 |
-| 预览 | `_Ready` 只在「未被 Power 注入」时自播演示（F6 或舞台场景）；游戏内由 Power 驱动 | `OblivionFormMoonVfx.BeginPreview` |
-
-**月相 = 曲库余量的压缩读法**：`N = 0/1/2/≥3` → 照亮比例 `0/0.25/0.5/0.75`、显示牌影 `0/1/2/3` 枚；
-成功吞牌期间统一按满月显示，`AfterCardPlayed` 之后才落相，因此「最后一张曲库牌被消耗」也拿到完整满月反馈。
-月面终止线取椭圆半轴 `a = R(1-2p)`（这样被照亮的面积恰好等于比例 `p`），由 shader 逐像素求 `litMask`，
-不靠遮罩贴图缩放。
-
-**纵深靠四件事一起成立**：轨道是 3D 圆在屏幕上的投影（长半轴 `2.571R`、倾角 −14°、短/长半轴比 `0.356`，
-即轨道面倾角约 69°）；深度取 `sin(角度)`，牌影按深度连续改变缩放 0.71→1.12、透明度 0.22→0.66、
-侧面横向压窄到 0.66、色相 navy→冷青。遮挡则靠**绘制顺序**：月后牌影 → 不透明暗盘 → 月前牌影——
-被月盘盖住就是真的盖住，不需要 SubViewport。吞牌进度过 0.52 后同理改画在月盘之前，读成「被吞掉」而不是淡出。
-
-**亮面朝外**：月轮落在肩后偏左，亮面若朝右（靠身体一侧），残月/弦月的亮部会被角色本体盖掉、月相读不出来；
-亮面朝外后 `N = 1/2` 也一眼可读。卡图的紫红只出现在月缘与分瓣接缝，冷青负责月面，祥子蓝 `#7799CC` 负责牌影归属。
-
-**层结构**（全部是 `ColorRect` + shader，用 `z_index` 排序；几何以月轮半径 R 为单位，R = `0.117 × Bounds.h`）
-
-| z | 节点 | 画什么 | 作用 |
-|---|---|---|---|
-| -3 | `FloorGlow` | `oblivion_form_floor_glow`：扁椭圆径向衰减 | 满月时脚下那一圈极淡冷色反光 |
-| -1 / +1 | `Card0..2`、`Swallow` | `oblivion_form_moon_card`：小圆角 + 一处斜切的卡形 SDF、牌框、立绘窗、题签条、冷光外晕 | 逐帧在「月后 / 月前」之间切换 `z_index`，这就是纵深遮挡本身 |
-| 0 | `Moon` | `oblivion_form_moon`：月面质感、终止线、分瓣接缝、月缘、日冕 / 宽辉光 / 楔形光束 / 满月拉丝、三重薄月缘 | 常驻主体；盘内 alpha = 1，因此天然盖住月后牌影 |
-
-**月面质感**（`oblivion_form_moon` 的核心）：两层低频 FBM 当「月海」、中频 FBM 阈值当环形山（暗坑 + 亮边），
-叠加球面边缘压暗与最外侧一道内亮边；`face_glow` 驱动呼吸与满月峰值，`seam_glow` 驱动分瓣接缝与终止线暖光，
-`burst` 驱动三重薄月缘与贴边辉光，`contact`/`contact_dir` 驱动吞牌接触线。全部是 `instance uniform`：
-同一份材质被四个节点共用也不会互相串值，编辑器里也不会把场景标记为已修改。
-
-**牌影的纵深**由节点变换承担（位置 / 旋转 / `Scale` / `Modulate`），质感由 `front`（0 月后 → 1 月前）承担：
-填充对比、描边亮度、外晕宽度都随它变化；吞牌时收窄就是把 `Scale.x` 压到 0.07。
-
-**牌面必须读成「牌」**：小尺寸下靠三件事——外轮廓往里 3 px 的**牌框**（比立绘窗实、比外晕沉）、
-牌框内上方的**立绘窗**（半透明，能透出后面的月亮）、底部那条**题签条**。只画一块玻璃板会读成手机/面板。
-另外两层是通用要求：外侧一圈**暗墨**（落在亮月面上仍保住轮廓）与朝向月亮的**边缘受光**
-（`light_dir` 由脚本把「牌→月」方向换算到卡片局部空间，边缘亮度跟光源走）。
-
-**月光要分得出层次**：贴着月缘的日冕（让轮廓在发光，而不是被描边）→ 双色宽辉光（近冷青、远偏触发浅紫）→
-楔形光束（外宽内窄、长度取哈希、少数几束更长、缓慢起伏但不旋转）→ 只在满月峰值出现的横向拉丝。
-光束全部乘一条画布边缘淡出，否则方形画布的边界会在背景上露出一条硬直边。
-
-**尺寸口径**：以生物 `Hitbox`（= 皮肤场景 `Bounds`）等比推导，月轮半径 `0.117 × Bounds.h`（祥子 300 → 35 px，
-即设计书的 70 px 直径）；月心横向取 `0.13 × Bounds.w`，纵向不按高度比例，而是比命中框上缘再高
-`0.37 × 半径`（与 `NCreature.GetTopOfHitbox()` 同一口径，月面下缘约压在头顶线上）。`Bounds` 由各皮肤按自身轮廓手摆，高度百分比会把
-体型不同的角色推到躯干里，而这张牌可能经游戏事件落到任何角色身上，所以统一以「头顶上缘」定位。
-不写死像素：换皮肤、换镜头缩放时整组跟着角色一起缩放。落地坐标参考（16:9、常规遭遇战、单人）：
-玩家 `NCreature ≈ (480, 740)`，祥子月心约在屏幕 `(382, 447)`。
+| 项 | 契约 / 索引 |
+|---|---|
+| 触发入口 | `ItsCrychic/Scripts/Power/Buff/OblivionFormPower.cs`：`AfterApplied` → `ResolveMoonVfx()`（绑定 `ReadExtraDrawCount`、`PlayIntro()`）；`BeforeCardPlayed` 仅在主动 Attack 成功从曲库 `CardCmd.Exhaust` 后 `PlayConsume()`；`AfterCardPlayed` → `SettleAfterPlay()`；`AfterPowerAmountChanged`（只认 `power == this`）→ `FlashRim()`；`AfterRemoved` → `Dismiss()` |
+| 场景 / 脚本 | `ItsCrychic/ItsCrychic/scenes/vfx/oblivion_form_moon.tscn` ↔ `ItsCrychic/Scripts/Nodes/VFX/OblivionFormMoonVfx.cs`，`Node2D`；无贴图，shader 为 `ItsCrychic/ItsCrychic/shaders/oblivion_form_moon.gdshader`、`ItsCrychic/ItsCrychic/shaders/oblivion_form_moon_card.gdshader`、`ItsCrychic/ItsCrychic/shaders/oblivion_form_floor_glow.gdshader` |
+| 挂载 / 生命周期 | `OblivionFormMoonVfx.Create(Creature)` 取 `NCombatRoom.GetCreatureNode` 的 `Visuals` 父节点，插到 `Visuals` 之前兄弟位，继承 `ZAsRelative` / `ZIndex`，随角色变换移动；移除后 0.30s 淡出，期间同父节点存在退场实例时直接复活它，避免同时出现两轮月 |
+| 状态语义 | 每帧读注入的 `Func<int>`：曲库 `N = 0/1/2/≥3` 对应 phase `0/0.25/0.5/0.75`、可见牌影 `0/1/2/3`；成功吞牌期间保持满月，直到 `SettleAfterPlay` 才落回真实余量；空库时 `PlayConsume` 不进入满月 |
+| 定尺 | 以 `Hitbox`（皮肤 `Bounds`）等比推导：半径 `clamp(0.19 × Hitbox.h, 36, 72)`，月心 `x = Hitbox.x + 0.22 × Hitbox.w`、`y = Hitbox.y - 0.55 × radius`（月面下缘压入头顶 0.45R）；不写死像素 |
+| 失效 / 预览 | `TestMode` 或房间/生物节点/`Visuals` 父节点缺失 → 不创建；曲库读取异常按 0 显示并在 0.5s 后重试；`_Ready` 在未被 Power 注入时自播演示（F6 / 舞台），游戏内由 Power 驱动 |
+| 预载 / Studio | `ItsCrychic/ItsCrychic.cs` 登记 `sakiko_oblivion_moon`；复放 `python3 tools/vfx/studio.py preview --project content oblivion_form`，预设 [oblivion_form.json](../ItsCrychic/Studio/oblivion_form.json) |
+| 素材 provenance | 无贴图；全部为本仓库 LOCAL shader（随仓库入库） |
 
 ## 13. 角色视觉动画时间线（`visuals_anim`）
 
