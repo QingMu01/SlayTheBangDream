@@ -51,7 +51,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="STS2.RitsuLib" Version="0.6.11"/>
+        <PackageReference Include="STS2.RitsuLib" Version="0.6.26"/>
         <!--        <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all"/>-->
     </ItemGroup>
 

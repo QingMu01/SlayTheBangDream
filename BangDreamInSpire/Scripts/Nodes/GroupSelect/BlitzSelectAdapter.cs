@@ -1,4 +1,5 @@
 using Godot;
+using MegaCrit.Sts2.Core.Nodes.Screens.Blitz;
 
 namespace BangDreamInSpire.Scripts.Nodes.GroupSelect;
 
@@ -10,6 +11,8 @@ internal sealed class BlitzSelectAdapter : CharacterSelectAdapter
     internal static readonly BlitzSelectAdapter Instance = new();
 
     internal override string ModeName => "快速";
+
+    internal override Type ScreenType => typeof(NBlitzScreen);
 
     internal override bool SupportsAscension => true;
 

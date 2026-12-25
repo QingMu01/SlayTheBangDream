@@ -13,22 +13,30 @@ public enum PerformCapacityChangeResult
 }
 
 /// <summary>每玩家每场战斗的容量状态；全局槽位按分组固定块划分，索引不随容量移动。</summary>
-public sealed class PerformCapacityState(IPerformScheme scheme)
+public sealed class PerformCapacityState
 {
-    private readonly Dictionary<PerformChord, int> _capacityByGroup = BuildCapacityByGroup(scheme);
+    private readonly IPerformScheme _scheme;
+    private readonly Dictionary<PerformChord, PerformGroupDescriptor> _groupByChord;
+    private readonly Dictionary<PerformChord, int> _capacityByGroup;
+    private readonly Dictionary<int, (PerformGroupDescriptor Descriptor, int LocalOrdinal)> _slotIndex;
+    private readonly Dictionary<PerformChord, IReadOnlyList<int>> _activeSlotsByMask = [];
 
-    private Dictionary<PerformChord, PerformGroupDescriptor>? _groupByChord;
-    private List<int>? _allActiveSlots;
+    public PerformCapacityState(IPerformScheme scheme)
+    {
+        _scheme = scheme;
+        _groupByChord = BuildGroupIndex(scheme);
+        _capacityByGroup = _groupByChord.ToDictionary(
+            pair => pair.Key,
+            pair => Math.Clamp(pair.Value.DefaultSlots, 0, pair.Value.MaxSlots));
+        _slotIndex = BuildSlotIndex(scheme.Groups);
+    }
 
-    private Dictionary<PerformChord, PerformGroupDescriptor> GroupByChord =>
-        _groupByChord ??= BuildGroupIndex(scheme);
-
-    public int TotalSlotCount => scheme.TotalSlotCount;
+    public int TotalSlotCount => _scheme.TotalSlotCount;
 
     public int ActiveSlotCount => _capacityByGroup.Values.Sum();
 
     /// <summary>升序的已激活全局槽位。</summary>
-    public IReadOnlyList<int> ActiveSlots => _allActiveSlots ??= BuildActiveSlots(null);
+    public IReadOnlyList<int> ActiveSlots => GetActiveSlots(PerformChord.None);
 
     /// <summary>读取分组容量，未知分组为 0。</summary>
     public int GetCapacity(PerformChord group)
@@ -39,7 +47,7 @@ public sealed class PerformCapacityState(IPerformScheme scheme)
     /// <summary>读取分组容量上限，未知分组为 0。</summary>
     public int GetMaxSlots(PerformChord group)
     {
-        return GroupByChord.TryGetValue(group, out var descriptor) ? descriptor.MaxSlots : 0;
+        return _groupByChord.TryGetValue(group, out var descriptor) ? descriptor.MaxSlots : 0;
     }
 
     /// <summary>槽位是否落在某分组的激活容量内。</summary>
@@ -52,14 +60,21 @@ public sealed class PerformCapacityState(IPerformScheme scheme)
     /// <summary>返回掩码覆盖的激活槽位，空掩码表示全部。</summary>
     public IReadOnlyList<int> GetActiveSlots(PerformChord mask)
     {
-        return mask == PerformChord.None ? ActiveSlots : BuildActiveSlots(mask);
+        if (_activeSlotsByMask.TryGetValue(mask, out var slots))
+        {
+            return slots;
+        }
+
+        slots = BuildActiveSlots(mask == PerformChord.None ? null : mask).AsReadOnly();
+        _activeSlotsByMask[mask] = slots;
+        return slots;
     }
 
     /// <summary>返回方案默认分组，失效时回退首个分组。</summary>
     public PerformChord ResolveDefaultGroup()
     {
-        return _capacityByGroup.ContainsKey(scheme.DefaultGroup)
-            ? scheme.DefaultGroup
+        return _capacityByGroup.ContainsKey(_scheme.DefaultGroup)
+            ? _scheme.DefaultGroup
             : _capacityByGroup.Keys.FirstOrDefault();
     }
 
@@ -115,11 +130,20 @@ public sealed class PerformCapacityState(IPerformScheme scheme)
         return byChord;
     }
 
-    private static Dictionary<PerformChord, int> BuildCapacityByGroup(IPerformScheme scheme)
+    /// <summary>全局槽位到分组内序号的映射；重叠槽位保持先出现分组优先。</summary>
+    private static Dictionary<int, (PerformGroupDescriptor Descriptor, int LocalOrdinal)> BuildSlotIndex(
+        IReadOnlyList<PerformGroupDescriptor> groups)
     {
-        return BuildGroupIndex(scheme).ToDictionary(
-            pair => pair.Key,
-            pair => Math.Clamp(pair.Value.DefaultSlots, 0, pair.Value.MaxSlots));
+        var bySlot = new Dictionary<int, (PerformGroupDescriptor Descriptor, int LocalOrdinal)>();
+        foreach (var descriptor in groups)
+        {
+            for (var localOrdinal = 0; localOrdinal < descriptor.MaxSlots; localOrdinal++)
+            {
+                bySlot.TryAdd(descriptor.BaseSlotIndex + localOrdinal, (descriptor, localOrdinal));
+            }
+        }
+
+        return bySlot;
     }
 
     private bool ApplyDelta(int delta, IReadOnlyList<PerformGroupDescriptor> targets)
@@ -140,7 +164,7 @@ public sealed class PerformCapacityState(IPerformScheme scheme)
 
         if (changed)
         {
-            _allActiveSlots = null;
+            _activeSlotsByMask.Clear();
         }
 
         return changed;
@@ -150,16 +174,16 @@ public sealed class PerformCapacityState(IPerformScheme scheme)
     {
         if (group == null)
         {
-            return scheme.Groups;
+            return _scheme.Groups;
         }
 
-        return GroupByChord.TryGetValue(group.Value, out var descriptor) ? [descriptor] : [];
+        return _groupByChord.TryGetValue(group.Value, out var descriptor) ? [descriptor] : [];
     }
 
     private List<int> BuildActiveSlots(PerformChord? mask)
     {
         var slots = new List<int>();
-        foreach (var descriptor in scheme.Groups)
+        foreach (var descriptor in _scheme.Groups)
         {
             if (mask.HasValue && !mask.Value.HasFlag(descriptor.Chord))
             {
@@ -178,15 +202,10 @@ public sealed class PerformCapacityState(IPerformScheme scheme)
 
     private bool TryResolveSlot(int slotIndex, out PerformGroupDescriptor descriptor, out int localOrdinal)
     {
-        foreach (var candidate in scheme.Groups)
+        if (_slotIndex.TryGetValue(slotIndex, out var entry))
         {
-            if (slotIndex < candidate.BaseSlotIndex || slotIndex >= candidate.BaseSlotIndex + candidate.MaxSlots)
-            {
-                continue;
-            }
-
-            descriptor = candidate;
-            localOrdinal = slotIndex - candidate.BaseSlotIndex;
+            descriptor = entry.Descriptor;
+            localOrdinal = entry.LocalOrdinal;
             return true;
         }
 

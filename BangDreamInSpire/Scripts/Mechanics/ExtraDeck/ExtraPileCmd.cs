@@ -37,41 +37,12 @@ internal static class ExtraPileCmd
             return cards;
         }
 
-        var selector = RunManager.Instance.CardSelectorStack.GetSelector(player);
-        if (selector != null)
+        return await SelectExtraDeckCards(player, cards, prefs, async (_, localCards, localPrefs) =>
         {
-            return await selector.GetSelectedCards(cards, prefs.MinSelect, prefs.MaxSelect);
-        }
-
-        var choiceId = RunManager.Instance.PlayerChoiceSynchronizer.ReserveChoiceId(player);
-        IEnumerable<CardModel> selected;
-        if (LocalContext.IsMe(player) && RunManager.Instance.NetService.Type != NetGameType.Replay)
-        {
-            var localSelector = RunManager.Instance.CardSelectorStack.LocalSelector;
-            if (localSelector != null)
-            {
-                selected = await localSelector.GetSelectedCards(cards, prefs.MinSelect, prefs.MaxSelect);
-            }
-            else
-            {
-                var screen = NDeckCardSelectScreen.Create(cards, prefs);
-                NOverlayStack.Instance!.Push(screen);
-                selected = await screen.CardsSelected();
-                RunManager.Instance.PlayerChoiceSynchronizer.SyncLocalChoice(
-                    player, choiceId,
-                    PlayerChoiceResult.FromIndexes(selected.Select(card => cards.IndexOf(card)).ToList()));
-            }
-        }
-        else
-        {
-            selected = (await RunManager.Instance.PlayerChoiceSynchronizer.WaitForRemoteChoice(player, choiceId))
-                .AsIndexes()
-                .Where(index => index >= 0 && index < cards.Count)
-                .Select(index => cards[index])
-                .ToList();
-        }
-
-        return selected;
+            var screen = NDeckCardSelectScreen.Create(localCards, localPrefs);
+            NOverlayStack.Instance!.Push(screen);
+            return await screen.CardsSelected();
+        });
     }
 
     public static async Task RemoveFromExtraDeck(CardModel card)
@@ -116,51 +87,52 @@ internal static class ExtraPileCmd
         {
             selectedCards = upgradableCards;
         }
-        else if (RunManager.Instance.CardSelectorStack.GetSelector(player) is { } selector)
-        {
-            selectedCards = await selector.GetSelectedCards(
-                upgradableCards, prefs.MinSelect, prefs.MaxSelect);
-        }
         else
         {
-            var choiceId = RunManager.Instance.PlayerChoiceSynchronizer.ReserveChoiceId(player);
-            if (ShouldSelectLocalCard(player))
-            {
-                var localSelector = RunManager.Instance.CardSelectorStack.LocalSelector;
-                if (localSelector != null)
-                {
-                    selectedCards = await localSelector.GetSelectedCards(
-                        upgradableCards, prefs.MinSelect, prefs.MaxSelect);
-                }
-                else
-                {
-                    var localSelection = (await NDeckUpgradeSelectScreen
-                        .ShowScreen(upgradableCards, prefs, player.RunState)
-                        .CardsSelected()).ToList();
-                    selectedCards = localSelection;
-                    RunManager.Instance.PlayerChoiceSynchronizer.SyncLocalChoice(
-                        player,
-                        choiceId,
-                        PlayerChoiceResult.FromIndexes(localSelection
-                            .Select(card => upgradableCards.IndexOf(card))
-                            .ToList()));
-                }
-            }
-            else
-            {
-                selectedCards = (await RunManager.Instance.PlayerChoiceSynchronizer
-                        .WaitForRemoteChoice(player, choiceId))
-                    .AsIndexes()
-                    // 各端候选集可能不同，越界索引直接丢弃。
-                    .Where(index => index >= 0 && index < upgradableCards.Count)
-                    .Select(index => upgradableCards[index])
-                    .ToList();
-            }
+            selectedCards = await SelectExtraDeckCards(player, upgradableCards, prefs,
+                async (localPlayer, localCards, localPrefs) =>
+                    (await NDeckUpgradeSelectScreen
+                        .ShowScreen(localCards, localPrefs, localPlayer.RunState)
+                        .CardsSelected()).ToList());
         }
 
         var result = selectedCards.ToList();
         LogChoice(player, result);
         return result;
+    }
+
+    private static async Task<IEnumerable<CardModel>> SelectExtraDeckCards(Player player, List<CardModel> candidates,
+        CardSelectorPrefs prefs,
+        Func<Player, IReadOnlyList<CardModel>, CardSelectorPrefs, Task<IEnumerable<CardModel>>> selectLocalScreen)
+    {
+        var selector = RunManager.Instance.CardSelectorStack.GetSelector(player);
+        if (selector != null)
+        {
+            return await selector.GetSelectedCards(candidates, prefs.MinSelect, prefs.MaxSelect);
+        }
+
+        var choiceId = RunManager.Instance.PlayerChoiceSynchronizer.ReserveChoiceId(player);
+        if (ShouldSelectLocalCard(player))
+        {
+            var localSelector = RunManager.Instance.CardSelectorStack.LocalSelector;
+            if (localSelector != null)
+            {
+                return await localSelector.GetSelectedCards(candidates, prefs.MinSelect, prefs.MaxSelect);
+            }
+
+            var selected = await selectLocalScreen(player, candidates, prefs);
+            RunManager.Instance.PlayerChoiceSynchronizer.SyncLocalChoice(
+                player, choiceId,
+                PlayerChoiceResult.FromIndexes(selected.Select(card => candidates.IndexOf(card)).ToList()));
+            return selected;
+        }
+
+        return (await RunManager.Instance.PlayerChoiceSynchronizer.WaitForRemoteChoice(player, choiceId))
+            .AsIndexes()
+            // 各端候选集可能不同，越界索引直接丢弃。
+            .Where(index => index >= 0 && index < candidates.Count)
+            .Select(index => candidates[index])
+            .ToList();
     }
 
     private static bool ShouldSelectLocalCard(Player player)

@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.Blitz;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
+using STS2RitsuLib.Patching.Models;
 
 namespace BangDreamInSpire.Scripts.Nodes.GroupSelect;
 
@@ -22,18 +23,30 @@ internal abstract class CharacterSelectAdapter
     /// <summary>记录本体面板可见性，退出时按原值恢复。</summary>
     private static readonly ConditionalWeakTable<object, VanillaVisibility> Remembered = new();
 
+    /// <summary>按固定顺序注册，供补丁目标列表复用。</summary>
+    internal static readonly CharacterSelectAdapter[] All =
+    [
+        StandardSelectAdapter.Instance,
+        BlitzSelectAdapter.Instance,
+        DreadSelectAdapter.Instance
+    ];
+
     internal abstract string ModeName { get; }
+
+    /// <summary>该适配器对应的屏幕类型。</summary>
+    internal abstract Type ScreenType { get; }
 
     /// <summary>本屏是否支持进阶。</summary>
     internal abstract bool SupportsAscension { get; }
 
-    internal static CharacterSelectAdapter? For(object? screen) => screen switch
-    {
-        NCharacterSelectScreen => StandardSelectAdapter.Instance,
-        NBlitzScreen => BlitzSelectAdapter.Instance,
-        NDreadScreen => DreadSelectAdapter.Instance,
-        _ => null
-    };
+    internal static ModPatchTarget[] TargetsFor(string methodName,
+        Func<CharacterSelectAdapter, bool>? filter = null) =>
+        All.Where(adapter => filter == null || filter(adapter))
+            .Select(adapter => new ModPatchTarget(adapter.ScreenType, methodName))
+            .ToArray();
+
+    internal static CharacterSelectAdapter? For(object? screen) =>
+        screen == null ? null : All.FirstOrDefault(adapter => adapter.ScreenType.IsInstanceOfType(screen));
 
     internal virtual Control? GetBackground(object screen) =>
         CharacterSelectScreenSupport.GetBgContainer(screen);

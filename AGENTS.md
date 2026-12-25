@@ -51,7 +51,7 @@ C# 代码位于各项目的 `Scripts/` 目录下，Godot 资源（图片、场�
 | 字段 | `beta` | `main` | 取值依据 |
 |---|---|---|---|
 | `min_game_version` | `0.115.0` | `0.111.0` | 编译所用解包源的 API 地板值；0.115 起有破坏性 API 变更（如热键绑定与战绩入口签名），旧本体不可加载 |
-| `dependencies[STS2-RitsuLib].min_version` | `0.6.23` | `0.6.23` | 与 `Directory.Build.props` 的 `PackageReference` 同版本 |
+| `dependencies[STS2-RitsuLib].min_version` | `0.6.26` | `0.6.26` | 与 `Directory.Build.props` 的 `PackageReference` 同版本 |
 
 改本体/依赖版本时**三处一起对**：`Directory.Build.props` 的 `PackageReference`、两个 mod 的 `min_game_version`、
 两个 mod 的 RitsuLib `min_version`。清单里的版本声明只是加载门槛，不会自动跟随编译引用，漏改的表现是

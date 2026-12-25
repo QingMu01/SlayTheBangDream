@@ -53,7 +53,8 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
         var combatState = Player.Creature.CombatState;
         if (combatState == null) return;
 
-        _initialPerformAreaAdditions.Add(cardModel);
+        var state = GetCardState(cardModel);
+        state.InitialPerformAreaAddition = true;
         try
         {
             // 统一入口：带「插曲」附魔的牌从曲库放入歌单时改为进入手牌。
@@ -62,7 +63,7 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
 
             var context = CardContexts.GetOrCreate(cardModel);
             context.Manager = this;
-            _pendingPerformAreaAdditions.Add(cardModel);
+            GetCardState(cardModel).PendingPerformAreaAddition = true;
             await BangDreamHook.RunPerformHookAction(
                 combatState,
                 cardModel,
@@ -70,7 +71,11 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
         }
         finally
         {
-            _initialPerformAreaAdditions.Remove(cardModel);
+            if (_cardStates.TryGetValue(cardModel, out var current))
+            {
+                current.InitialPerformAreaAddition = false;
+                PruneCardState(cardModel);
+            }
         }
     }
 
@@ -90,16 +95,9 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
     /// <summary>注册单例未绑定玩家；所有 hook 必须先短路，再读取 Player。</summary>
     protected bool IsUnbound => _player == null;
 
-    private readonly HashSet<CardModel> _cardsWithArrivalVisual = [];
-    private readonly HashSet<CardModel> _cardsPendingArrival = [];
-
-    /// <summary>逐牌观察入场状态的令牌，避免同帧入场与重复收口互相混淆。</summary>
-    private readonly Dictionary<CardModel, int> _arrivalWatchTokens = [];
+    private readonly Dictionary<CardModel, PerformCardState> _cardStates = [];
 
     private int _nextArrivalWatchToken;
-    private readonly HashSet<CardModel> _pendingPerformAreaAdditions = [];
-    private readonly HashSet<CardModel> _initialPerformAreaAdditions = [];
-    private readonly HashSet<CardModel> _instantPerformedCards = [];
 
 
     public Player Player
@@ -172,24 +170,31 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
         // CardAdded 早于 ContentsChanged，需提前登记 ID 供索引查询。
         NetCombatCardDb.Instance.IdCardForTesting(cardModel);
 
+        var state = GetCardState(cardModel);
         if (Capacity > 0)
         {
             var context = CardContexts.GetOrCreate(cardModel);
             context.Manager = this;
-            _pendingPerformAreaAdditions.Add(cardModel);
+            state.PendingPerformAreaAddition = true;
         }
 
         if (HasCardArrivalVisual(cardModel))
         {
-            _cardsWithArrivalVisual.Add(cardModel);
-            _cardsPendingArrival.Add(cardModel);
+            state.HasArrivalVisual = true;
+            state.PendingArrival = true;
             var watchToken = ++_nextArrivalWatchToken;
-            _arrivalWatchTokens[cardModel] = watchToken;
+            state.ArrivalWatchToken = watchToken;
             TaskHelper.RunSafely(WatchCardArrivalAsync(cardModel, watchToken));
         }
 
-        if (_initialPerformAreaAdditions.Contains(cardModel)) return;
+        if (state.InitialPerformAreaAddition)
+        {
+            PruneCardState(cardModel);
+            return;
+        }
+
         QueuePerformAreaChange(cardModel, PerformAreaChangeType.Added);
+        PruneCardState(cardModel);
     }
 
     private static bool HasCardArrivalVisual(CardModel cardModel)
@@ -271,18 +276,19 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
 
     private bool IsArrivalWatchCurrent(CardModel cardModel, int watchToken)
     {
-        return _arrivalWatchTokens.TryGetValue(cardModel, out var current) &&
-               current == watchToken &&
-               _cardsPendingArrival.Contains(cardModel);
+        return _cardStates.TryGetValue(cardModel, out var state) &&
+               state.ArrivalWatchToken == watchToken &&
+               state.PendingArrival;
     }
 
     private void MarkCardArrived(CardModel cardModel, int watchToken)
     {
         if (!IsArrivalWatchCurrent(cardModel, watchToken)) return;
 
-        _arrivalWatchTokens.Remove(cardModel);
-        _cardsPendingArrival.Remove(cardModel);
-        _cardsWithArrivalVisual.Remove(cardModel);
+        var state = _cardStates[cardModel];
+        state.ArrivalWatchToken = 0;
+        state.PendingArrival = false;
+        state.HasArrivalVisual = false;
 
         if (cardModel.Pile == PerformPile)
         {
@@ -290,11 +296,15 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
         }
 
         QueuePerformAreaChange(cardModel, PerformAreaChangeType.Arrived);
+        PruneCardState(cardModel);
     }
 
     private void CancelArrivalWatch(CardModel cardModel)
     {
-        _arrivalWatchTokens.Remove(cardModel);
+        if (!_cardStates.TryGetValue(cardModel, out var state)) return;
+
+        state.ArrivalWatchToken = 0;
+        PruneCardState(cardModel);
     }
 
     private void OnCardRemoved(CardModel cardModel)
@@ -303,22 +313,26 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
             return;
 
         // 再次入场需重新触发入场效果。
-        _instantPerformedCards.Remove(cardModel);
+        var state = GetCardState(cardModel);
+        state.InstantPerformed = false;
         PerformArea?.RemoveItem(cardModel);
         CancelArrivalWatch(cardModel);
-        _cardsWithArrivalVisual.Remove(cardModel);
-        if (_cardsPendingArrival.Remove(cardModel))
+        state.HasArrivalVisual = false;
+        if (state.PendingArrival)
         {
-            CompletePendingPerformAreaAddition(cardModel);
+            state.PendingArrival = false;
+            state.PendingPerformAreaAddition = false;
         }
 
         if (cardModel.CombatState == null && Player.Creature.CombatState == null)
         {
+            PruneCardState(cardModel);
             CardContexts.Remove(cardModel);
             return;
         }
 
         QueuePerformAreaChange(cardModel, PerformAreaChangeType.Removed);
+        PruneCardState(cardModel);
     }
 
     private async Task RemoveOverflowItems()
@@ -329,7 +343,10 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
             return;
         }
 
-        HashSet<CardModel> pendingAdditions = [.. _pendingPerformAreaAdditions];
+        HashSet<CardModel> pendingAdditions = _cardStates
+            .Where(pair => pair.Value.PendingPerformAreaAddition)
+            .Select(pair => pair.Key)
+            .ToHashSet();
 
         var overflowItems = from cardModel in PerformPile.Cards
             let performContext = CardContexts.GetOrCreate(cardModel)
@@ -374,9 +391,9 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
         {
             await ApplyEnqueuePlan(enqueuePlan, performContext);
 
-            if (!_cardsPendingArrival.Contains(cardModel) && PerformPile.Cards.Contains(cardModel))
+            if (!IsPendingArrival(cardModel) && PerformPile.Cards.Contains(cardModel))
             {
-                PerformArea?.AddItem(cardModel, performContext, _cardsWithArrivalVisual.Contains(cardModel));
+                PerformArea?.AddItem(cardModel, performContext, HasArrivalVisualState(cardModel));
             }
 
             await BangDreamHook.OnCardTriggeredPerform(choiceContext, cardModel.CombatState, cardModel);
@@ -397,7 +414,7 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
     private Task HandleCardArrivedInternal(CardModel cardModel)
     {
         CancelArrivalWatch(cardModel);
-        _cardsPendingArrival.Remove(cardModel);
+        ClearPendingArrival(cardModel);
 
         if (!PerformPile.Cards.Contains(cardModel) || cardModel.CombatState == null) return Task.CompletedTask;
 
@@ -495,10 +512,13 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
 
         if (cardModel is IPerformCard { IsInstant: true } performCard)
         {
-            if (!_instantPerformedCards.Add(cardModel))
+            var state = GetCardState(cardModel);
+            if (state.InstantPerformed)
             {
                 return;
             }
+
+            state.InstantPerformed = true;
 
             await PerformCard(cardModel, performCard, true, choiceContext);
 
@@ -604,7 +624,7 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
 
         var framesLeft = PresentationWaitFrameBudget;
 
-        while (_cardsPendingArrival.Contains(cardModel))
+        while (IsPendingArrival(cardModel))
         {
             if (!CombatManager.Instance.IsInProgress || cardModel.Pile != PerformPile ||
                 !area.IsInsideTree()) return false;
@@ -639,7 +659,7 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
             $"{PresentationWaitFrameBudget} frames; continuing without waiting for it.");
 
         CancelArrivalWatch(cardModel);
-        _cardsPendingArrival.Remove(cardModel);
+        ClearPendingArrival(cardModel);
         return true;
     }
 
@@ -671,7 +691,11 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
         // 重排后允许即兴牌再次入场演奏。
         foreach (var card in orderedCards)
         {
-            _instantPerformedCards.Remove(card);
+            if (_cardStates.TryGetValue(card, out var state))
+            {
+                state.InstantPerformed = false;
+                PruneCardState(card);
+            }
         }
 
         for (var index = 0; index < orderedCards.Count; index++)
@@ -741,161 +765,20 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
         }
     }
 
-    /// <summary>按组内序号规划入队，再映射到全局槽位；手动请求只覆盖目标分组或槽位，
-    /// 失效时回退到卡牌自身规则。</summary>
+    /// <summary>手动请求只覆盖目标分组或槽位，失效时回退到卡牌自身规则。</summary>
     private EnqueuePlan? CreateEnqueuePlan(CardModel incomingCard, PerformEnqueueRequest request = default)
     {
-        if (Capacity <= 0) return null;
-
-        var incomingContext = CardContexts.GetOrCreate(incomingCard);
-
-        if (request.SlotIndex is { } requestedSlot && IsValidSlot(requestedSlot))
-        {
-            var occupant = PerformPile.Cards
-                .Where(card => card != incomingCard)
-                .Select(card => new OccupiedSlot(card, CardContexts.GetOrCreate(card)))
-                .FirstOrDefault(slot => slot.Context.SlotIndex == requestedSlot);
-            return new EnqueuePlan(requestedSlot, occupant?.Card, []);
-        }
-
-        if (IsValidSlot(incomingContext.SlotIndex))
-        {
-            return new EnqueuePlan(incomingContext.SlotIndex, null, []);
-        }
-
-        var groupSlots = _capacity.GetActiveSlots(request.Group ?? _capacity.ResolveDefaultGroup());
-        if (groupSlots.Count == 0) return null;
-
-        var groupSlotSet = groupSlots.ToHashSet();
-        var occupiedSlots = PerformPile.Cards
-            .Where(card => card != incomingCard)
-            .Select(card => new OccupiedSlot(card, CardContexts.GetOrCreate(card)))
-            .Where(slot => groupSlotSet.Contains(slot.Context.SlotIndex))
-            .ToDictionary(slot => slot.Context.SlotIndex);
-
-        var aspirationLocal = ToLocalOrdinal(groupSlots, incomingContext.AspirationSlot);
-
-        if (incomingContext.Strategy == PerformEnqueueStrategy.Fixed && aspirationLocal > 0)
-        {
-            var aspirationSlot = groupSlots[aspirationLocal - 1];
-            occupiedSlots.TryGetValue(aspirationSlot, out var displacedSlot);
-            return new EnqueuePlan(aspirationSlot, displacedSlot?.Card, []);
-        }
-
-        if (incomingContext.Strategy is not (PerformEnqueueStrategy.Default or PerformEnqueueStrategy.Fixed))
-        {
-            var clampedLocal = Math.Clamp(aspirationLocal, 1, groupSlots.Count);
-            var availableLocal = EnumerateCandidateSlots(incomingContext.Strategy, clampedLocal, groupSlots.Count)
-                .FirstOrDefault(local => !occupiedSlots.ContainsKey(groupSlots[local - 1]));
-            if (availableLocal > 0)
-            {
-                return new EnqueuePlan(groupSlots[availableLocal - 1], null, []);
-            }
-        }
-
-        var firstAvailableLocal = Enumerable.Range(1, groupSlots.Count)
-            .FirstOrDefault(local => !occupiedSlots.ContainsKey(groupSlots[local - 1]));
-        if (firstAvailableLocal > 0)
-        {
-            var targetSlot = groupSlots[firstAvailableLocal - 1];
-            var slotChanges = occupiedSlots.Values
-                .Where(slot => slot.Context.SlotIndex < targetSlot)
-                .Select(slot => new SlotChange(slot.Context, ToNextSlot(groupSlots, slot.Context.SlotIndex)))
-                .ToList();
-            return new EnqueuePlan(groupSlots[0], null, slotChanges);
-        }
-
-        var lastSlot = groupSlots[^1];
-        occupiedSlots.TryGetValue(lastSlot, out var overflowSlot);
-        var overflowSlotChanges = occupiedSlots.Values
-            .Where(slot => slot.Context.SlotIndex < lastSlot)
-            .Select(slot => new SlotChange(slot.Context, ToNextSlot(groupSlots, slot.Context.SlotIndex)))
-            .ToList();
-        return new EnqueuePlan(groupSlots[0], overflowSlot?.Card, overflowSlotChanges);
-    }
-
-    /// <summary>返回组内 1 基序号，不属于该组时为 0。</summary>
-    private static int ToLocalOrdinal(IReadOnlyList<int> groupSlots, int slotIndex)
-    {
-        for (var index = 0; index < groupSlots.Count; index++)
-        {
-            if (groupSlots[index] == slotIndex)
-            {
-                return index + 1;
-            }
-        }
-
-        return 0;
-    }
-
-    private static int ToNextSlot(IReadOnlyList<int> groupSlots, int slotIndex)
-    {
-        var localOrdinal = ToLocalOrdinal(groupSlots, slotIndex);
-        return localOrdinal >= 1 && localOrdinal < groupSlots.Count ? groupSlots[localOrdinal] : slotIndex;
+        return PerformEnqueuePlanner.Create(
+            _capacity,
+            incomingCard,
+            PerformPile.Cards,
+            card => CardContexts.GetOrCreate(card),
+            request);
     }
 
     private bool IsValidSlot(int slotIndex)
     {
         return _capacity.IsValidSlot(slotIndex);
-    }
-
-    private static IEnumerable<int> EnumerateCandidateSlots(
-        PerformEnqueueStrategy strategy,
-        int aspirationSlot,
-        int slotCount)
-    {
-        return strategy switch
-        {
-            PerformEnqueueStrategy.Bottom => EnumerateBottomFirst(aspirationSlot, slotCount),
-            PerformEnqueueStrategy.Top => EnumerateTopFirst(aspirationSlot, slotCount),
-            _ => EnumerateNearbyFirst(aspirationSlot, slotCount)
-        };
-    }
-
-    private static IEnumerable<int> EnumerateNearbyFirst(int aspirationSlot, int slotCount)
-    {
-        yield return aspirationSlot;
-
-        for (var offset = 1; offset < slotCount; offset++)
-        {
-            var lower = aspirationSlot - offset;
-            if (lower >= 1)
-            {
-                yield return lower;
-            }
-
-            var upper = aspirationSlot + offset;
-            if (upper <= slotCount)
-            {
-                yield return upper;
-            }
-        }
-    }
-
-    private static IEnumerable<int> EnumerateTopFirst(int aspirationSlot, int slotCount)
-    {
-        for (var slotIndex = aspirationSlot; slotIndex <= slotCount; slotIndex++)
-        {
-            yield return slotIndex;
-        }
-
-        for (var slotIndex = aspirationSlot - 1; slotIndex >= 1; slotIndex--)
-        {
-            yield return slotIndex;
-        }
-    }
-
-    private static IEnumerable<int> EnumerateBottomFirst(int aspirationSlot, int slotCount)
-    {
-        for (var slotIndex = aspirationSlot; slotIndex >= 1; slotIndex--)
-        {
-            yield return slotIndex;
-        }
-
-        for (var slotIndex = aspirationSlot + 1; slotIndex <= slotCount; slotIndex++)
-        {
-            yield return slotIndex;
-        }
     }
 
     // 本体 0.113 起 SingletonModel 是 RunModel，注册的单例会同时以「局内模型单例」和
@@ -956,12 +839,8 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
 
         PerformPile.CardAdded += OnCardAdded;
         PerformPile.CardRemoved += OnCardRemoved;
-        _arrivalWatchTokens.Clear();
-        _cardsWithArrivalVisual.Clear();
-        _cardsPendingArrival.Clear();
-        _initialPerformAreaAdditions.Clear();
         ClearPerformAreaChanges();
-        _instantPerformedCards.Clear();
+        _cardStates.Clear();
         CardContexts.Clear();
     }
 
@@ -971,12 +850,8 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
         PerformArea = null;
         PerformPile.CardAdded -= OnCardAdded;
         PerformPile.CardRemoved -= OnCardRemoved;
-        _arrivalWatchTokens.Clear();
-        _cardsWithArrivalVisual.Clear();
-        _cardsPendingArrival.Clear();
-        _initialPerformAreaAdditions.Clear();
         ClearPerformAreaChanges();
-        _instantPerformedCards.Clear();
+        _cardStates.Clear();
         CardContexts.Clear();
     }
 
@@ -1054,12 +929,62 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
 
     private void CompletePendingPerformAreaAddition(CardModel cardModel)
     {
-        _pendingPerformAreaAdditions.Remove(cardModel);
+        if (!_cardStates.TryGetValue(cardModel, out var state)) return;
+
+        state.PendingPerformAreaAddition = false;
+        PruneCardState(cardModel);
     }
 
     private void ClearPerformAreaChanges()
     {
-        _pendingPerformAreaAdditions.Clear();
+        foreach (var state in _cardStates.Values)
+        {
+            state.PendingPerformAreaAddition = false;
+        }
+
+        foreach (var cardModel in _cardStates.Where(pair => !pair.Value.IsActive)
+                     .Select(pair => pair.Key)
+                     .ToList())
+        {
+            _cardStates.Remove(cardModel);
+        }
+    }
+
+    private PerformCardState GetCardState(CardModel cardModel)
+    {
+        if (!_cardStates.TryGetValue(cardModel, out var state))
+        {
+            state = new PerformCardState();
+            _cardStates[cardModel] = state;
+        }
+
+        return state;
+    }
+
+    private void PruneCardState(CardModel cardModel)
+    {
+        if (_cardStates.TryGetValue(cardModel, out var state) && !state.IsActive)
+        {
+            _cardStates.Remove(cardModel);
+        }
+    }
+
+    private bool IsPendingArrival(CardModel cardModel)
+    {
+        return _cardStates.TryGetValue(cardModel, out var state) && state.PendingArrival;
+    }
+
+    private bool HasArrivalVisualState(CardModel cardModel)
+    {
+        return _cardStates.TryGetValue(cardModel, out var state) && state.HasArrivalVisual;
+    }
+
+    private void ClearPendingArrival(CardModel cardModel)
+    {
+        if (!_cardStates.TryGetValue(cardModel, out var state)) return;
+
+        state.PendingArrival = false;
+        PruneCardState(cardModel);
     }
 
     private enum PerformAreaChangeType
@@ -1068,12 +993,6 @@ public partial class PerformManager : HookedSingletonModel, IInCombatManager, IP
         Removed,
         Arrived
     }
-
-    private sealed record OccupiedSlot(CardModel Card, PerformContext Context);
-
-    private sealed record SlotChange(PerformContext Context, int SlotIndex);
-
-    private sealed record EnqueuePlan(int SlotIndex, CardModel? DisplacedCard, IReadOnlyList<SlotChange> SlotChanges);
 
     private readonly record struct PerformAreaChange(
         CardModel CardModel,

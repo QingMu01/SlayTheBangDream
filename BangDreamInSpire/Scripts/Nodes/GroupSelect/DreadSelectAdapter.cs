@@ -1,4 +1,5 @@
 using Godot;
+using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
 using MegaCrit.Sts2.Core.Helpers;
 
 namespace BangDreamInSpire.Scripts.Nodes.GroupSelect;
@@ -17,6 +18,8 @@ internal sealed class DreadSelectAdapter : CharacterSelectAdapter
     internal static readonly DreadSelectAdapter Instance = new();
 
     internal override string ModeName => "恐惧";
+
+    internal override Type ScreenType => typeof(NDreadScreen);
 
     internal override bool SupportsAscension => false;
 

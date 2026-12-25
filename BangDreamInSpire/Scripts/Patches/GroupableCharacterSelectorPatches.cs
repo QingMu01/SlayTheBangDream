@@ -14,9 +14,7 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
-using MegaCrit.Sts2.Core.Nodes.Screens.Blitz;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
-using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
 using STS2RitsuLib.Patching.Core;
 using STS2RitsuLib.Patching.Models;
 using STS2RitsuLib.Utils;
@@ -63,14 +61,14 @@ public class GroupableCharacterSelectorPatches : IModPatches
         if (sourceButton != null && GodotObject.IsInstanceValid(sourceButton))
         {
             // 恢复可见分组按钮的选中态，并抑制 Init 重置选择器。
-            InitSelectorPatch.BeginSuppressInit();
+            InitSelectorPatch.BeginSuppressInit(screen);
             try
             {
                 sourceButton.Select();
             }
             finally
             {
-                InitSelectorPatch.EndSuppressInit();
+                InitSelectorPatch.EndSuppressInit(screen);
             }
 
             if (sourceButton.IsInsideTree())
@@ -286,12 +284,7 @@ internal class HiddenUiPatch : IPatchMethod
 
     public static ModPatchTarget[] GetTargets()
     {
-        return
-        [
-            new ModPatchTarget(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.SelectCharacter)),
-            new ModPatchTarget(typeof(NBlitzScreen), nameof(NBlitzScreen.SelectCharacter)),
-            new ModPatchTarget(typeof(NDreadScreen), nameof(NDreadScreen.SelectCharacter))
-        ];
+        return CharacterSelectAdapter.TargetsFor(nameof(NCharacterSelectScreen.SelectCharacter));
     }
 
     public static void Postfix(object __instance, NCharacterSelectButton charSelectButton)
@@ -306,12 +299,7 @@ internal class SetupGroupableCharacterSelectorPatch : IPatchMethod
 
     public static ModPatchTarget[] GetTargets()
     {
-        return
-        [
-            new ModPatchTarget(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen._Ready)),
-            new ModPatchTarget(typeof(NBlitzScreen), nameof(NBlitzScreen._Ready)),
-            new ModPatchTarget(typeof(NDreadScreen), nameof(NDreadScreen._Ready))
-        ];
+        return CharacterSelectAdapter.TargetsFor(nameof(NCharacterSelectScreen._Ready));
     }
 
     public static void Postfix(object __instance)
@@ -374,11 +362,8 @@ internal class SetupGroupableCharacterSelectButtonForModeScreensPatch : IPatchMe
 
     public static ModPatchTarget[] GetTargets()
     {
-        return
-        [
-            new ModPatchTarget(typeof(NBlitzScreen), "InitCharacterButtons"),
-            new ModPatchTarget(typeof(NDreadScreen), "InitCharacterButtons")
-        ];
+        return CharacterSelectAdapter.TargetsFor("InitCharacterButtons",
+            adapter => adapter is not StandardSelectAdapter);
     }
 
     [HarmonyPriority(1024)]
@@ -399,19 +384,37 @@ internal class InitSelectorPatch : IPatchMethod
     }
 
     private static bool IsSupportedScreen(ICharacterSelectButtonDelegate? candidate) =>
-        candidate is NCharacterSelectScreen or NBlitzScreen or NDreadScreen;
+        CharacterSelectAdapter.For(candidate) != null;
 
-    private static int _suppressInitDepth;
+    private sealed class SuppressionCounter
+    {
+        public int Depth;
+    }
+
+    /// <summary>按屏幕对象隔离，避免多屏同时 _Ready 时互相抑制；弱引用避免屏幕释放后泄漏。</summary>
+    private static readonly ConditionalWeakTable<object, SuppressionCounter> SuppressInitDepths = new();
 
     /// <summary>在 Select 期间抑制选择器初始化。</summary>
-    internal static void BeginSuppressInit() => _suppressInitDepth++;
+    internal static void BeginSuppressInit(object screen)
+    {
+        SuppressInitDepths.GetOrCreateValue(screen).Depth++;
+    }
 
-    internal static void EndSuppressInit() => _suppressInitDepth = Math.Max(0, _suppressInitDepth - 1);
+    internal static void EndSuppressInit(object screen)
+    {
+        if (SuppressInitDepths.TryGetValue(screen, out var counter))
+        {
+            counter.Depth = Math.Max(0, counter.Depth - 1);
+        }
+    }
+
+    private static bool IsSuppressed(object? screen) =>
+        screen != null && SuppressInitDepths.TryGetValue(screen, out var counter) && counter.Depth > 0;
 
     public static void Prefix(NCharacterSelectButton __instance, bool ____isSelected,
         ICharacterSelectButtonDelegate ____delegate, CharacterModel ____character)
     {
-        if (_suppressInitDepth > 0)
+        if (IsSuppressed(____delegate))
         {
             return;
         }
@@ -480,12 +483,7 @@ internal class InterceptGroupButtonPatch : IPatchMethod
 
     public static ModPatchTarget[] GetTargets()
     {
-        return
-        [
-            new ModPatchTarget(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.SelectCharacter)),
-            new ModPatchTarget(typeof(NBlitzScreen), nameof(NBlitzScreen.SelectCharacter)),
-            new ModPatchTarget(typeof(NDreadScreen), nameof(NDreadScreen.SelectCharacter))
-        ];
+        return CharacterSelectAdapter.TargetsFor(nameof(NCharacterSelectScreen.SelectCharacter));
     }
 
     public static bool Prefix(NCharacterSelectButton charSelectButton)
@@ -501,12 +499,8 @@ internal class AscensionPanelHostModePatch : IPatchMethod
     // Dread 无进阶面板。
     public static ModPatchTarget[] GetTargets()
     {
-        return
-        [
-            new ModPatchTarget(typeof(NCharacterSelectScreen),
-                nameof(NCharacterSelectScreen.InitializeMultiplayerAsHost)),
-            new ModPatchTarget(typeof(NBlitzScreen), nameof(NBlitzScreen.InitializeMultiplayerAsHost))
-        ];
+        return CharacterSelectAdapter.TargetsFor(nameof(NCharacterSelectScreen.InitializeMultiplayerAsHost),
+            adapter => adapter.SupportsAscension);
     }
 
     public static void Postfix(object __instance, StartRunLobby ____lobby)
@@ -528,12 +522,8 @@ internal class AscensionPanelMultiplayerModePatch : IPatchMethod
 
     public static ModPatchTarget[] GetTargets()
     {
-        return
-        [
-            new ModPatchTarget(typeof(NCharacterSelectScreen),
-                nameof(NCharacterSelectScreen.InitializeMultiplayerAsClient)),
-            new ModPatchTarget(typeof(NBlitzScreen), nameof(NBlitzScreen.InitializeMultiplayerAsClient))
-        ];
+        return CharacterSelectAdapter.TargetsFor(nameof(NCharacterSelectScreen.InitializeMultiplayerAsClient),
+            adapter => adapter.SupportsAscension);
     }
 
     public static void Postfix(object __instance, StartRunLobby ____lobby)
@@ -555,11 +545,8 @@ internal class AscensionPanelSingleplayerModePatch : IPatchMethod
 
     public static ModPatchTarget[] GetTargets()
     {
-        return
-        [
-            new ModPatchTarget(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.InitializeSingleplayer)),
-            new ModPatchTarget(typeof(NBlitzScreen), nameof(NBlitzScreen.InitializeSingleplayer))
-        ];
+        return CharacterSelectAdapter.TargetsFor(nameof(NCharacterSelectScreen.InitializeSingleplayer),
+            adapter => adapter.SupportsAscension);
     }
 
     public static void Postfix(object __instance, StartRunLobby ____lobby)

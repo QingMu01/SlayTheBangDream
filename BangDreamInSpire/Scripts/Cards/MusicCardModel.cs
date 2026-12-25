@@ -1,4 +1,5 @@
-﻿using BangDreamInSpire.Scripts.Enums;
+﻿using System.Runtime.CompilerServices;
+using BangDreamInSpire.Scripts.Enums;
 using BangDreamInSpire.Scripts.Interfaces.CardAugment;
 using BangDreamInSpire.Scripts.Interfaces.CharacterAugment;
 using BangDreamInSpire.Scripts.Utils;
@@ -63,6 +64,15 @@ public abstract class MusicCardModel(
         return (card as MusicCardModel)?.OriginCharacter ?? FindCharacterByPool(card.VisualCardPool);
     }
 
+    private sealed class PoolOriginCache
+    {
+        public required ISkinSupportCharacter Character;
+    }
+
+    // 卡池实例随 ModelDb 初始化后稳定，反查一次即可；只缓存命中结果，避免早期查询的未命中被永久固化。
+    private static readonly ConditionalWeakTable<CardPoolModel, PoolOriginCache> PoolOriginCacheTable = new();
+    private static readonly object PoolOriginCacheLock = new();
+
     private static ISkinSupportCharacter? FindCharacterByPool(CardPoolModel? pool)
     {
         if (pool == null)
@@ -70,6 +80,32 @@ public abstract class MusicCardModel(
             return null;
         }
 
+        if (PoolOriginCacheTable.TryGetValue(pool, out var cached))
+        {
+            return cached.Character;
+        }
+
+        var character = ScanCharacterByPool(pool);
+        if (character == null)
+        {
+            return null;
+        }
+
+        lock (PoolOriginCacheLock)
+        {
+            if (PoolOriginCacheTable.TryGetValue(pool, out cached))
+            {
+                return cached.Character;
+            }
+
+            PoolOriginCacheTable.Add(pool, new PoolOriginCache { Character = character });
+        }
+
+        return character;
+    }
+
+    private static ISkinSupportCharacter? ScanCharacterByPool(CardPoolModel pool)
+    {
         foreach (var character in ModelDb.AllCharacters)
         {
             if (character is not ISkinSupportCharacter skinSupport)

@@ -31,7 +31,7 @@ public sealed class BreakRules : HookedSingletonModel
 
         public CardPlay Play { get; } = play;
 
-        public HashSet<Creature> Targets { get; } = [];
+        public List<Creature> Targets { get; } = [];
 
         public bool Triggered { get; set; }
     }
@@ -129,7 +129,11 @@ public sealed class BreakRules : HookedSingletonModel
                 continue;
             }
 
-            _frames[i].Targets.Add(target);
+            var targets = _frames[i].Targets;
+            if (!targets.Any(existing => ReferenceEquals(existing, target)))
+            {
+                targets.Add(target);
+            }
             return;
         }
     }

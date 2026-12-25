@@ -1,6 +1,7 @@
 using BangDreamInSpire.Scripts.Interfaces.CharacterAugment;
 using BangDreamInSpire.Scripts.Utils.Infos;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Runs;
 
 namespace BangDreamInSpire.Scripts.Utils;
 
@@ -15,7 +16,7 @@ public static class SkinManager
             BangDreamInSpireCore.Logger.Warn($"Skin({path}) already exists, will be overwrite it.");
         }
 
-        SkinsMap[path] = new SkinInfo(skinTemplates);
+        SkinsMap[path] = new SkinInfo(skinTemplates, path);
     }
 
     public static SkinInfo? GetSkinInfo(string path)
@@ -39,22 +40,29 @@ public static class SkinManager
         }
 
         // 菜单阶段也可读取角色注册皮肤。
-        foreach (var skinPath in skinSupportCharacter.CharacterSkinList)
+        if (FindFirstRegisteredSkin(skinSupportCharacter) is { } fallback)
         {
-            var fallback = GetSkinInfo(skinPath);
-            if (fallback == null)
-            {
-                continue;
-            }
-
             // 回落日志按玩家去重。
             WarnOnce(player.NetId, "fallback",
-                $"Player {player.NetId} 尚未选择皮肤，回落到首个皮肤：{skinPath}");
-            return fallback;
+                $"Player {player.NetId} 尚未选择皮肤，回落到首个皮肤：{fallback.SkinPath}");
+            return fallback.Skin;
         }
 
         WarnOnce(player.NetId, "none",
             $"{player.Character} 没有任何可用皮肤（CharacterSkinList 为空或全部未注册）。");
+        return null;
+    }
+
+    private static (string SkinPath, SkinInfo Skin)? FindFirstRegisteredSkin(ISkinSupportCharacter character)
+    {
+        foreach (var skinPath in character.CharacterSkinList)
+        {
+            if (GetSkinInfo(skinPath) is { } skinInfo)
+            {
+                return (skinPath, skinInfo);
+            }
+        }
+
         return null;
     }
 
@@ -86,6 +94,23 @@ public static class SkinManager
             BangDreamInSpireCore.Logger.Warn($"读取玩家皮肤失败，按未选择处理：{ex.Message}");
             return null;
         }
+    }
+
+    /// <summary>按来源角色解析皮肤：角色有对应玩家时用其玩家皮肤，否则回落到首个注册皮肤。</summary>
+    public static SkinInfo? ResolveSkinForCharacter(ISkinSupportCharacter origin, RunState? runState)
+    {
+        if (runState != null)
+        {
+            foreach (var player in runState.Players)
+            {
+                if (ReferenceEquals(player.Character, origin))
+                {
+                    return ResolvePlayerSkin(player);
+                }
+            }
+        }
+
+        return FindFirstRegisteredSkin(origin)?.Skin;
     }
 
     /// <summary>解析玩家视觉场景；无皮肤时显式回退，避免 RitsuLib 使用 ironclad 占位。</summary>

@@ -43,7 +43,7 @@ public sealed class WakabaMutsumi()
     public override string MemberNameRoman => CrychicMemberEnum.Mutsumi.GetMemberNameRoman();
     public override string MemberClass => BangDreamClass.Guitar.GetBandClass();
 
-    public IPerformScheme CreatePerformScheme() => new MutsumiPerformScheme();
+    public IPerformScheme CreatePerformScheme() => MutsumiPerformScheme.Instance;
 
     public bool ShouldAlwaysShowExtraDeck => true;
     public bool ShouldAlwaysShowExtraPile => true;

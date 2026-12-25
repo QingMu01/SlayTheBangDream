@@ -1,6 +1,6 @@
-﻿using System.Collections.Concurrent;
-using System.Reflection;
+using System.Collections.Concurrent;
 using BangDreamInSpire.Scripts.Extensions;
+using Godot;
 using MegaCrit.Sts2.Core.Models;
 
 namespace BangDreamInSpire.Scripts.Utils.Infos;
@@ -14,43 +14,83 @@ public class SkinInfo
         [typeof(PotionModel)] = BangDreamModelHelper.GetPotionModelByEntry
     };
 
+    /// <summary>皮肤中所有资源路径槽位；校验与预载共用同一份清单。</summary>
+    private static readonly (string Field, Func<SkinTemplate, string?> Read)[] VisualPathSlots =
+    [
+        (nameof(MultiplayerVisual.VisualScene), t => t.MultiplayerVisual.VisualScene),
+        (nameof(MultiplayerVisual.RestSiteScene), t => t.MultiplayerVisual.RestSiteScene),
+        (nameof(MultiplayerVisual.MerchantScene), t => t.MultiplayerVisual.MerchantScene),
+        (nameof(MultiplayerVisual.ArmPointingTexture), t => t.MultiplayerVisual.ArmPointingTexture),
+        (nameof(MultiplayerVisual.ArmRockTexture), t => t.MultiplayerVisual.ArmRockTexture),
+        (nameof(MultiplayerVisual.ArmPaperTexture), t => t.MultiplayerVisual.ArmPaperTexture),
+        (nameof(MultiplayerVisual.ArmScissorsTexture), t => t.MultiplayerVisual.ArmScissorsTexture),
+        (nameof(MultiplayerVfx.MusicNote), t => t.MultiplayerVfx.MusicNote),
+        (nameof(Ui.EnergyCounterScene), t => t.Ui.EnergyCounterScene),
+        (nameof(Ui.MapMarker), t => t.Ui.MapMarker),
+        (nameof(Ui.MusicCardFrame), t => t.Ui.MusicCardFrame),
+        (nameof(Ui.TopBarGoldIcon), t => t.Ui.TopBarGoldIcon),
+        (nameof(Ui.TopBarHpIcon), t => t.Ui.TopBarHpIcon),
+        (nameof(Ui.TopBarFloorIcon), t => t.Ui.TopBarFloorIcon),
+        (nameof(Ui.TopBarAscensionIcon), t => t.Ui.TopBarAscensionIcon),
+        (nameof(Ui.TopBarMapIcon), t => t.Ui.TopBarMapIcon),
+        (nameof(Ui.TopBarDeckIcon), t => t.Ui.TopBarDeckIcon),
+        (nameof(Ui.TopBarExtraDeckIcon), t => t.Ui.TopBarExtraDeckIcon),
+        (nameof(Ui.TopBarSettingIcon), t => t.Ui.TopBarSettingIcon),
+        (nameof(Ui.CombatDrawIcon), t => t.Ui.CombatDrawIcon),
+        (nameof(Ui.CombatDiscardIcon), t => t.Ui.CombatDiscardIcon),
+        (nameof(Ui.RewardCommonCardIcon), t => t.Ui.RewardCommonCardIcon),
+        (nameof(Ui.RewardUncommonCardIcon), t => t.Ui.RewardUncommonCardIcon),
+        (nameof(Ui.RewardRareCardIcon), t => t.Ui.RewardRareCardIcon)
+    ];
+
     public SkinTemplate SkinTemplate { get; }
 
-    public SkinInfo(SkinTemplate skinTemplate)
+    public SkinInfo(SkinTemplate skinTemplate) : this(skinTemplate, null)
     {
+    }
+
+    public SkinInfo(SkinTemplate skinTemplate, string? skinId)
+    {
+        var skinKey = skinId ?? skinTemplate.NameKey ?? "<unknown>";
+        var paths = new Dictionary<string, string?>();
+        foreach (var slot in VisualPathSlots)
+        {
+            paths[slot.Field] = NormalizePath(slot.Read(skinTemplate), skinKey, slot.Field);
+        }
+
         var multiplayerVisual = new MultiplayerVisual(
-            VisualScene: skinTemplate.MultiplayerVisual.VisualScene?.EmptyStringFilter(),
-            RestSiteScene: skinTemplate.MultiplayerVisual.RestSiteScene?.EmptyStringFilter(),
-            MerchantScene: skinTemplate.MultiplayerVisual.MerchantScene?.EmptyStringFilter(),
-            ArmPointingTexture: skinTemplate.MultiplayerVisual.ArmPointingTexture?.EmptyStringFilter(),
-            ArmRockTexture: skinTemplate.MultiplayerVisual.ArmRockTexture?.EmptyStringFilter(),
-            ArmPaperTexture: skinTemplate.MultiplayerVisual.ArmPaperTexture?.EmptyStringFilter(),
-            ArmScissorsTexture: skinTemplate.MultiplayerVisual.ArmScissorsTexture?.EmptyStringFilter(),
+            VisualScene: paths[nameof(MultiplayerVisual.VisualScene)],
+            RestSiteScene: paths[nameof(MultiplayerVisual.RestSiteScene)],
+            MerchantScene: paths[nameof(MultiplayerVisual.MerchantScene)],
+            ArmPointingTexture: paths[nameof(MultiplayerVisual.ArmPointingTexture)],
+            ArmRockTexture: paths[nameof(MultiplayerVisual.ArmRockTexture)],
+            ArmPaperTexture: paths[nameof(MultiplayerVisual.ArmPaperTexture)],
+            ArmScissorsTexture: paths[nameof(MultiplayerVisual.ArmScissorsTexture)],
             RestSiteAnimName: skinTemplate.MultiplayerVisual.RestSiteAnimName?.EmptyStringFilter(),
             MerchantAnimName: skinTemplate.MultiplayerVisual.MerchantAnimName?.EmptyStringFilter()
         );
 
         var multiplayerVfx = new MultiplayerVfx(
-            MusicNote: skinTemplate.MultiplayerVfx.MusicNote?.EmptyStringFilter()
+            MusicNote: paths[nameof(MultiplayerVfx.MusicNote)]
         );
 
         var ui = new Ui(
-            EnergyCounterScene: skinTemplate.Ui.EnergyCounterScene?.EmptyStringFilter(),
-            MapMarker: skinTemplate.Ui.MapMarker?.EmptyStringFilter(),
-            MusicCardFrame: skinTemplate.Ui.MusicCardFrame?.EmptyStringFilter(),
-            TopBarGoldIcon: skinTemplate.Ui.TopBarGoldIcon?.EmptyStringFilter(),
-            TopBarHpIcon: skinTemplate.Ui.TopBarHpIcon?.EmptyStringFilter(),
-            TopBarFloorIcon: skinTemplate.Ui.TopBarFloorIcon?.EmptyStringFilter(),
-            TopBarAscensionIcon: skinTemplate.Ui.TopBarAscensionIcon?.EmptyStringFilter(),
-            TopBarMapIcon: skinTemplate.Ui.TopBarMapIcon?.EmptyStringFilter(),
-            TopBarDeckIcon: skinTemplate.Ui.TopBarDeckIcon?.EmptyStringFilter(),
-            TopBarExtraDeckIcon: skinTemplate.Ui.TopBarExtraDeckIcon?.EmptyStringFilter(),
-            TopBarSettingIcon: skinTemplate.Ui.TopBarSettingIcon?.EmptyStringFilter(),
-            CombatDrawIcon: skinTemplate.Ui.CombatDrawIcon?.EmptyStringFilter(),
-            CombatDiscardIcon: skinTemplate.Ui.CombatDiscardIcon?.EmptyStringFilter(),
-            RewardCommonCardIcon: skinTemplate.Ui.RewardCommonCardIcon?.EmptyStringFilter(),
-            RewardUncommonCardIcon: skinTemplate.Ui.RewardUncommonCardIcon?.EmptyStringFilter(),
-            RewardRareCardIcon: skinTemplate.Ui.RewardRareCardIcon?.EmptyStringFilter()
+            EnergyCounterScene: paths[nameof(Ui.EnergyCounterScene)],
+            MapMarker: paths[nameof(Ui.MapMarker)],
+            MusicCardFrame: paths[nameof(Ui.MusicCardFrame)],
+            TopBarGoldIcon: paths[nameof(Ui.TopBarGoldIcon)],
+            TopBarHpIcon: paths[nameof(Ui.TopBarHpIcon)],
+            TopBarFloorIcon: paths[nameof(Ui.TopBarFloorIcon)],
+            TopBarAscensionIcon: paths[nameof(Ui.TopBarAscensionIcon)],
+            TopBarMapIcon: paths[nameof(Ui.TopBarMapIcon)],
+            TopBarDeckIcon: paths[nameof(Ui.TopBarDeckIcon)],
+            TopBarExtraDeckIcon: paths[nameof(Ui.TopBarExtraDeckIcon)],
+            TopBarSettingIcon: paths[nameof(Ui.TopBarSettingIcon)],
+            CombatDrawIcon: paths[nameof(Ui.CombatDrawIcon)],
+            CombatDiscardIcon: paths[nameof(Ui.CombatDiscardIcon)],
+            RewardCommonCardIcon: paths[nameof(Ui.RewardCommonCardIcon)],
+            RewardUncommonCardIcon: paths[nameof(Ui.RewardUncommonCardIcon)],
+            RewardRareCardIcon: paths[nameof(Ui.RewardRareCardIcon)]
         );
 
         SkinTemplate = new SkinTemplate(multiplayerVisual, multiplayerVfx, ui, skinTemplate.Starting,
@@ -60,9 +100,37 @@ public class SkinInfo
 
     public IEnumerable<string> GetAllVisualResourcePaths()
     {
-        foreach (var s in GetNonEmptyStrings(SkinTemplate.MultiplayerVisual)) yield return s;
-        foreach (var s in GetNonEmptyStrings(SkinTemplate.MultiplayerVfx)) yield return s;
-        foreach (var s in GetNonEmptyStrings(SkinTemplate.Ui)) yield return s;
+        foreach (var slot in VisualPathSlots)
+        {
+            var value = slot.Read(SkinTemplate);
+            if (!string.IsNullOrEmpty(value))
+                yield return value;
+        }
+    }
+
+    private static readonly ConcurrentDictionary<(string Skin, string Field, string Path), byte> WarnedMissingPaths =
+        new();
+
+    /// <summary>空串归为未配置，不存在的资源降级为 null 并在注册期告警一次。</summary>
+    private static string? NormalizePath(string? path, string skinId, string fieldName)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return null;
+        }
+
+        if (ResourceLoader.Exists(path))
+        {
+            return path;
+        }
+
+        if (WarnedMissingPaths.TryAdd((skinId, fieldName, path), 0))
+        {
+            BangDreamInSpireCore.Logger.Warn(
+                $"Skin({skinId}) 字段 {fieldName} 引用的资源不存在：{path}，已按未配置处理。");
+        }
+
+        return null;
     }
 
     public IEnumerable<CardModel> GetStartingDeck()
@@ -91,24 +159,6 @@ public class SkinInfo
         return SkinTemplate.Starting.StartingPotions == null
             ? []
             : IdsToModels<PotionModel>(SkinTemplate.Starting.StartingPotions);
-    }
-
-    /// <summary>按类型缓存的字符串属性表：每次开局每玩家都会走一次，避免重复反射扫描。</summary>
-    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> StringPropertyCache = new();
-
-    private static IEnumerable<string> GetNonEmptyStrings<T>(T obj)
-    {
-        var props = StringPropertyCache.GetOrAdd(typeof(T), static type => type
-            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.PropertyType == typeof(string))
-            .Where(p => !p.Name.EndsWith("AnimName"))
-            .ToArray());
-        foreach (var prop in props)
-        {
-            var value = (string?)prop.GetValue(obj);
-            if (!string.IsNullOrEmpty(value))
-                yield return value;
-        }
     }
 
     private static IEnumerable<T> IdsToModels<T>(IEnumerable<string> strings) where T : AbstractModel

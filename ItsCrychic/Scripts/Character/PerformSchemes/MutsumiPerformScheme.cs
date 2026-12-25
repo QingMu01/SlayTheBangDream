@@ -13,6 +13,9 @@ public sealed class MutsumiPerformScheme : IPerformScheme
 {
     public const int GroupCapacityLimit = 3;
 
+    /// <summary>无状态方案可共享；外部仍可自行实例化。</summary>
+    public static MutsumiPerformScheme Instance { get; } = new();
+
     private static readonly PerformGroupDescriptor[] GroupDescriptors =
     [
         new(PerformChord.C, 1, GroupCapacityLimit, 1, IsDefault: true),

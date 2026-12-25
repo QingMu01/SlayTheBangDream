@@ -17,6 +17,9 @@ public sealed class SakikoPerformScheme : IPerformScheme
 
     public const int CapacityLimit = 7;
 
+    /// <summary>无状态方案可共享；外部仍可自行实例化。</summary>
+    public static SakikoPerformScheme Instance { get; } = new();
+
     private static readonly PerformGroupDescriptor[] GroupDescriptors =
     [
         new(PerformChord.None, 1, CapacityLimit, DefaultCapacity, IsDefault: true)

@@ -105,19 +105,9 @@ internal static class MusicNoteCmd
         ArgumentNullException.ThrowIfNull(dealer.CombatState);
         ArgumentNullException.ThrowIfNull(dealer.Player?.RunState);
 
-        var payload = new MusicNoteRequestPayload(
-            dealer.CombatId,
-            count,
-            bounceCount,
-            baseDamage,
-            target?.CombatId,
-            source is CardModel sourceCard ? NetCombatCard.FromModel(sourceCard).CombatCardIndex : null,
-            source?.Id.Category,
-            source?.Id.Entry);
+        var payload = BuildPayload(dealer, count, bounceCount, baseDamage, target, source);
 
-        if (RunManager.Instance.NetService.Type is NetGameType.Client or NetGameType.Host &&
-            dealer.Player != null && !LocalContext.IsMe(dealer.Player) ||
-            RitsuLibManagedNetActions.Request(null, NetworkAction, payload, dealer.Player?.NetId))
+        if (TrySendNetworkRequest(dealer, payload))
             return Task.CompletedTask;
 
         if (RunManager.Instance.NetService.Type is NetGameType.Client or NetGameType.Host)
@@ -139,7 +129,16 @@ internal static class MusicNoteCmd
         if (combatState == null || dealer.Player?.RunState == null)
             return;
 
-        var payload = new MusicNoteRequestPayload(
+        var payload = BuildPayload(dealer, count, bounceCount, baseDamage, target, source);
+
+        await Execute(dealer, payload, visualDealer: null, target: target, source: source);
+        await CombatResolutionBarrier.WaitAsync(combatState);
+    }
+
+    private static MusicNoteRequestPayload BuildPayload(Creature dealer, int count, int bounceCount,
+        decimal baseDamage, Creature? target, AbstractModel? source)
+    {
+        return new MusicNoteRequestPayload(
             dealer.CombatId,
             count,
             bounceCount,
@@ -148,9 +147,13 @@ internal static class MusicNoteCmd
             source is CardModel sourceCard ? NetCombatCard.FromModel(sourceCard).CombatCardIndex : null,
             source?.Id.Category,
             source?.Id.Entry);
+    }
 
-        await Execute(dealer, payload, visualDealer: null, target: target, source: source);
-        await CombatResolutionBarrier.WaitAsync(combatState);
+    private static bool TrySendNetworkRequest(Creature dealer, MusicNoteRequestPayload payload)
+    {
+        return (RunManager.Instance.NetService.Type is NetGameType.Client or NetGameType.Host &&
+                dealer.Player != null && !LocalContext.IsMe(dealer.Player)) ||
+               RitsuLibManagedNetActions.Request(null, NetworkAction, payload, dealer.Player?.NetId);
     }
 
     private static Task ExecuteNetworkRequest(RitsuLibManagedNetActionContext<MusicNoteRequestPayload> context)

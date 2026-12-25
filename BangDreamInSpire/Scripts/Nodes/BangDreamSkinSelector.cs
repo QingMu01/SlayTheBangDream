@@ -191,26 +191,43 @@ public partial class BangDreamSkinSelector : Control
                 if (!string.IsNullOrEmpty(visualScene))
                 {
                     _skinContainer.Visible = true;
-                    foreach (var child in _skinContainer.GetChildren())
-                    {
-                        _skinContainer.RemoveChild(child);
-                    }
 
-                    NCreatureVisuals visuals;
-                    if (_visualsCache.TryGetValue(visualScene, out var cache))
-                    {
-                        visuals = cache;
-                    }
-                    else
+                    if (!_visualsCache.TryGetValue(visualScene, out var visuals) || !IsInstanceValid(visuals))
                     {
                         visuals = RitsuGodotNodeFactories.CreateFromScenePath<NCreatureVisuals>(visualScene);
-                        _visualsCache.Add(visualScene, visuals);
+                        visuals.Scale = new Vector2(0.7f, 0.7f);
+                        _visualsCache[visualScene] = visuals;
                     }
 
-                    visuals.Scale = new Vector2(0.7f, 0.7f);
-                    _skinContainer.AddChild(visuals);
+                    // 预览节点常驻容器，切换皮肤只改可见性，避免反复摘挂节点触发 Godot 父节点冲突。
+                    foreach (var (path, cachedVisuals) in _visualsCache)
+                    {
+                        if (!IsInstanceValid(cachedVisuals))
+                        {
+                            continue;
+                        }
+
+                        var isCurrent = path == visualScene;
+                        cachedVisuals.Visible = isCurrent;
+                        if (isCurrent && cachedVisuals.GetParent() != _skinContainer)
+                        {
+                            cachedVisuals.GetParent()?.RemoveChild(cachedVisuals);
+                            _skinContainer.AddChild(cachedVisuals);
+                        }
+                    }
+
                     EmitSignalSkinSelected(_skinInfos[_currentSkinIndex].Item1);
                     CallDeferred(nameof(SetAnim), visuals, "Idle");
+                }
+                else
+                {
+                    foreach (var cachedVisuals in _visualsCache.Values)
+                    {
+                        if (IsInstanceValid(cachedVisuals))
+                        {
+                            cachedVisuals.Visible = false;
+                        }
+                    }
                 }
             }
 

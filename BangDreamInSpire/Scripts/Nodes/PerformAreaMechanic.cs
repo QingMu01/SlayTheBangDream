@@ -42,15 +42,15 @@ public sealed class PerformAreaMechanic : IBangDreamMechanic
         areaNode.Name = "PerformArea";
         creatureNode.AddChildSafely(areaNode);
         areaNode.Visible = BangDreamCapabilities.HasPerformArea(player);
-        areaNode.GlobalPosition = ResolvePerformAreaPosition(creatureNode);
+        areaNode.GlobalPosition = ResolvePerformAreaPosition(player, creatureNode);
         manager.AttachPerformArea(areaNode);
     }
 
-    /// <summary>按演奏方案定位演奏区。</summary>
-    private static Vector2 ResolvePerformAreaPosition(NCreature creature)
+    /// <summary>按演奏方案定位演奏区；方案已由更早的 PerformMechanic 提交到管理器。</summary>
+    private static Vector2 ResolvePerformAreaPosition(Player player, NCreature creature)
     {
-        var scheme = creature.Entity.Player?.Character is IPerformableCharacter performable
-            ? performable.CreatePerformScheme()
+        var scheme = player.Character is IPerformableCharacter
+            ? player.AttachedData().PerformManager.Scheme
             : null;
         var placement = scheme?.AreaPlacement ?? new PerformAreaPlacement(PerformAreaAnchor.LeftOfHitbox, 50f);
 

@@ -388,7 +388,7 @@ internal static class MusicCardSkinFrames
         }
 
         var framePath = ResolveSkin(card, origin)?.SkinTemplate.Ui.MusicCardFrame;
-        if (string.IsNullOrEmpty(framePath) || !ResourceLoader.Exists(framePath))
+        if (string.IsNullOrEmpty(framePath))
         {
             return false;
         }
@@ -399,28 +399,8 @@ internal static class MusicCardSkinFrames
 
     private static SkinInfo? ResolveSkin(CardModel card, ISkinSupportCharacter origin)
     {
-        // 使用来源角色玩家的皮肤。
-        if (card.Owner is { RunState: RunState runState })
-        {
-            foreach (var player in runState.Players)
-            {
-                if (ReferenceEquals(player.Character, origin))
-                {
-                    return SkinManager.ResolvePlayerSkin(player);
-                }
-            }
-        }
-
-        // 来源角色不在本局时使用首个注册皮肤。
-        foreach (var skinPath in origin.CharacterSkinList)
-        {
-            if (SkinManager.GetSkinInfo(skinPath) is { } defaultSkin)
-            {
-                return defaultSkin;
-            }
-        }
-
-        return null;
+        var runState = card.Owner is { RunState: RunState state } ? state : null;
+        return SkinManager.ResolveSkinForCharacter(origin, runState);
     }
 }
 

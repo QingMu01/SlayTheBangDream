@@ -9,7 +9,7 @@
   "dependencies": [
     {
       "id": "STS2-RitsuLib",
-      "min_version": "0.6.23"
+      "min_version": "0.6.26"
     }
   ],
   "affects_gameplay": true,

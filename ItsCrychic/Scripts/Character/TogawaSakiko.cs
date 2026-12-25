@@ -24,7 +24,7 @@ public sealed class TogawaSakiko() : BandMemberModel<SakikoStandardCardPool, Sak
     public override string MemberNameRoman => CrychicMemberEnum.Sakiko.GetMemberNameRoman();
     public override string MemberClass => BangDreamClass.Keyboard.GetBandClass();
 
-    public IPerformScheme CreatePerformScheme() => new SakikoPerformScheme();
+    public IPerformScheme CreatePerformScheme() => SakikoPerformScheme.Instance;
 
     public bool AutoGenerateSubsideResource => true;
 

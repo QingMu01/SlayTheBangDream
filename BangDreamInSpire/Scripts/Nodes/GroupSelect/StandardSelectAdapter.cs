@@ -1,4 +1,5 @@
 using Godot;
+using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 
 namespace BangDreamInSpire.Scripts.Nodes.GroupSelect;
 
@@ -8,6 +9,8 @@ internal sealed class StandardSelectAdapter : CharacterSelectAdapter
     internal static readonly StandardSelectAdapter Instance = new();
 
     internal override string ModeName => "标准";
+
+    internal override Type ScreenType => typeof(NCharacterSelectScreen);
 
     internal override bool SupportsAscension => true;
 
